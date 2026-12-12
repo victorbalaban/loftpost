@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Semantic color tokens resolved for the active brightness (Light / Dark)
 /// following the Sketch Hand-Drawn (Mobile) aesthetic.

@@ -45,6 +45,7 @@ dependencies:
   web: ^1.1.1
   http: ^1.7.0
   flutter_svg: ^2.2.2
+  material_ui: ^1.13.0
 
 dev_dependencies:
   flutter_test:
