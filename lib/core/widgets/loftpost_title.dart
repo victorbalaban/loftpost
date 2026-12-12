@@ -1,0 +1,36 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+
+/// Renders the Loftpost SVG logo from `assets/logo.svg`.
+class LoftpostLogo extends StatelessWidget {
+  const LoftpostLogo({super.key, this.size = 28});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return SvgPicture.asset(
+      'assets/logo.svg',
+      width: size,
+      height: size,
+      semanticsLabel: 'Loftpost logo',
+    );
+  }
+}
+
+/// AppBar title pairing the Loftpost SVG logo with the app name.
+class LoftpostAppBarTitle extends StatelessWidget {
+  const LoftpostAppBarTitle({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        LoftpostLogo(size: 28),
+        SizedBox(width: 10),
+        Text('Loftpost'),
+      ],
+    );
+  }
+}

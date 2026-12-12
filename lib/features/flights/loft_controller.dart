@@ -1,0 +1,584 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../core/supabase_provider.dart';
+import '../../core/time_format.dart';
+import '../../crypto/e2ee_service.dart';
+import '../../geo/great_circle.dart';
+import '../../geo/h3_location_service.dart';
+import '../auth/auth_controller.dart';
+import '../auth/auth_models.dart';
+import 'flight_models.dart';
+import 'loft_repository.dart';
+import 'weather_wind_service.dart';
+
+final h3LocationServiceProvider =
+    Provider<H3LocationService>((ref) => H3LocationService());
+
+final weatherWindServiceProvider =
+    Provider<WeatherWindService>((ref) => WeatherWindService());
+
+final loftRepositoryProvider = Provider<LoftRepository?>((ref) {
+  final client = ref.watch(supabaseClientProvider);
+  if (client == null) return null;
+  return LoftRepository(client);
+});
+
+class LoftState {
+  const LoftState({
+    this.myLocation,
+    this.contacts = const <PeerProfile>[],
+    this.friendships = const <FriendshipRecord>[],
+    this.selectedPeerId,
+    this.flights = const <FlightRecord>[],
+    this.messagesById = const <String, MessageRow>{},
+    this.decryptedById = const <String, String>{},
+    this.failedDecryptIds = const <String>{},
+    this.windByFlightId = const <String, WindCondition>{},
+    required this.nowUtc,
+    this.isLoading = false,
+    this.isSyncingLocation = false,
+    this.isSending = false,
+    this.statusMessage,
+    this.errorMessage,
+  });
+
+  final SnappedLocation? myLocation;
+  final List<PeerProfile> contacts;
+  final List<FriendshipRecord> friendships;
+  final String? selectedPeerId;
+  final List<FlightRecord> flights;
+  final Map<String, MessageRow> messagesById;
+  final Map<String, String> decryptedById;
+  final Set<String> failedDecryptIds;
+  final Map<String, WindCondition> windByFlightId;
+  final DateTime nowUtc;
+  final bool isLoading;
+  final bool isSyncingLocation;
+  final bool isSending;
+  final String? statusMessage;
+  final String? errorMessage;
+
+  List<FlightRecord> get activeFlights =>
+      flights.where((f) => !f.isLandedAt(nowUtc)).toList(growable: false);
+
+  List<FriendshipRecord> incomingRequests(String myUserId) => friendships
+      .where((f) => f.isIncomingFor(myUserId))
+      .toList(growable: false);
+
+  List<FriendshipRecord> outgoingRequests(String myUserId) => friendships
+      .where((f) => f.isOutgoingFor(myUserId))
+      .toList(growable: false);
+
+  List<FriendshipRecord> get acceptedFriendships =>
+      friendships.where((f) => f.isAccepted).toList(growable: false);
+
+  PeerProfile? get selectedPeer {
+    if (selectedPeerId == null) return null;
+    return contacts.where((c) => c.id == selectedPeerId).firstOrNull;
+  }
+
+  LoftState copyWith({
+    SnappedLocation? myLocation,
+    List<PeerProfile>? contacts,
+    List<FriendshipRecord>? friendships,
+    String? selectedPeerId,
+    bool clearSelectedPeer = false,
+    List<FlightRecord>? flights,
+    Map<String, MessageRow>? messagesById,
+    Map<String, String>? decryptedById,
+    Set<String>? failedDecryptIds,
+    Map<String, WindCondition>? windByFlightId,
+    DateTime? nowUtc,
+    bool? isLoading,
+    bool? isSyncingLocation,
+    bool? isSending,
+    String? statusMessage,
+    bool clearStatus = false,
+    String? errorMessage,
+    bool clearError = false,
+  }) {
+    return LoftState(
+      myLocation: myLocation ?? this.myLocation,
+      contacts: contacts ?? this.contacts,
+      friendships: friendships ?? this.friendships,
+      selectedPeerId:
+          clearSelectedPeer ? null : (selectedPeerId ?? this.selectedPeerId),
+      flights: flights ?? this.flights,
+      messagesById: messagesById ?? this.messagesById,
+      decryptedById: decryptedById ?? this.decryptedById,
+      failedDecryptIds: failedDecryptIds ?? this.failedDecryptIds,
+      windByFlightId: windByFlightId ?? this.windByFlightId,
+      nowUtc: nowUtc ?? this.nowUtc,
+      isLoading: isLoading ?? this.isLoading,
+      isSyncingLocation: isSyncingLocation ?? this.isSyncingLocation,
+      isSending: isSending ?? this.isSending,
+      statusMessage: clearStatus ? null : (statusMessage ?? this.statusMessage),
+      errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
+    );
+  }
+}
+
+final loftControllerProvider =
+    NotifierProvider<LoftController, LoftState>(LoftController.new);
+
+class LoftController extends Notifier<LoftState> {
+  Timer? _animationTimer;
+  Timer? _syncTimer;
+  RealtimeChannel? _pingChannel;
+  SupabaseClient? _supabaseClient;
+  final Set<String> _fetchedAfterLandingIds = <String>{};
+
+  @override
+  LoftState build() {
+    final authKey = ref.watch(
+      authControllerProvider.select(
+        (v) => (stage: v.stage, userId: v.userId, identity: v.identity),
+      ),
+    );
+    final repo = ref.watch(loftRepositoryProvider);
+    _supabaseClient = ref.read(supabaseClientProvider);
+
+    _cleanupTimers();
+    ref.onDispose(_cleanupTimers);
+
+    final initial = LoftState(nowUtc: DateTime.now().toUtc());
+    if (authKey.stage != VaultStage.unlocked ||
+        repo == null ||
+        authKey.userId == null) {
+      return initial;
+    }
+
+    final vault = ref.read(authControllerProvider);
+    Future.microtask(() => _bootstrapUnlockedSession(vault));
+    return initial.copyWith(isLoading: true);
+  }
+
+  void _cleanupTimers() {
+    _animationTimer?.cancel();
+    _animationTimer = null;
+    _syncTimer?.cancel();
+    _syncTimer = null;
+    final channel = _pingChannel;
+    _pingChannel = null;
+    if (channel != null) {
+      _supabaseClient?.removeChannel(channel);
+    }
+  }
+
+  Future<void> _bootstrapUnlockedSession(AuthVaultState vault) async {
+    final repo = ref.read(loftRepositoryProvider);
+    final h3Service = ref.read(h3LocationServiceProvider);
+    final userId = vault.userId;
+    if (repo == null || userId == null) return;
+
+    SnappedLocation? restoredLocation;
+    var storedH3 = vault.profile?.h3Cell;
+    if (storedH3 == null || storedH3.isEmpty) {
+      try {
+        storedH3 = await repo.fetchMyH3Cell(userId);
+      } catch (_) {
+        // Non-fatal if profile cell cannot be fetched yet.
+      }
+    }
+    if (storedH3 != null && storedH3.isNotEmpty) {
+      try {
+        restoredLocation = await h3Service.fromH3Cell(storedH3);
+      } catch (_) {
+        // Non-fatal if H3 cell cannot be restored yet.
+      }
+    }
+    if (restoredLocation != null) {
+      state = state.copyWith(myLocation: restoredLocation);
+      if (vault.profile?.h3Cell != restoredLocation.h3Cell) {
+        ref
+            .read(authControllerProvider.notifier)
+            .updateProfileH3Cell(restoredLocation.h3Cell);
+      }
+    }
+
+    if (await h3Service.hasLocationPermission()) {
+      unawaited(syncForegroundLocation(silent: true));
+    }
+
+    _pingChannel = repo.subscribeFlightPings(
+      myUserId: userId,
+      onIncomingFlightPing: () => refreshAll(silent: true),
+    );
+
+    _syncTimer = Timer.periodic(
+      const Duration(seconds: 15),
+      (_) => refreshAll(silent: true),
+    );
+
+    _animationTimer = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => _onTick(),
+    );
+
+    await refreshAll();
+  }
+
+  void _onTick() {
+    final now = DateTime.now().toUtc();
+    state = state.copyWith(nowUtc: now);
+
+    // When a flight crosses its deliver_at timestamp and we haven't fetched its
+    // newly unlocked ciphertext from RLS yet, pull messages automatically.
+    final needsUnlockFetch = state.flights.any(
+      (f) =>
+          f.isLandedAt(now) &&
+          !state.messagesById.containsKey(f.id) &&
+          !_fetchedAfterLandingIds.contains(f.id),
+    );
+    if (needsUnlockFetch) {
+      for (final f in state.flights.where((f) => f.isLandedAt(now))) {
+        _fetchedAfterLandingIds.add(f.id);
+      }
+      refreshMessages();
+    }
+  }
+
+  Future<void> refreshAll({bool silent = false}) async {
+    final repo = ref.read(loftRepositoryProvider);
+    final vault = ref.read(authControllerProvider);
+    final userId = vault.userId;
+    if (repo == null || userId == null || vault.stage != VaultStage.unlocked) {
+      return;
+    }
+
+    if (!silent) {
+      state = state.copyWith(isLoading: true, clearError: true);
+    }
+
+    try {
+      final results = await Future.wait([
+        repo.fetchContacts(excludeUserId: userId),
+        repo.fetchFriendships(),
+        repo.fetchFlightsInProgress(),
+        repo.fetchUnlockedMessages(),
+      ]);
+
+      final contacts = results[0] as List<PeerProfile>;
+      final friendships = results[1] as List<FriendshipRecord>;
+      final flights = results[2] as List<FlightRecord>;
+      final messages = results[3] as List<MessageRow>;
+
+      final currentStillValid = state.selectedPeerId != null &&
+          contacts.any((c) => c.id == state.selectedPeerId);
+      final selectedPeerId = currentStillValid
+          ? state.selectedPeerId
+          : (contacts.isNotEmpty ? contacts.first.id : null);
+
+      final decrypted = await _decryptMessages(
+        messages: messages,
+        contacts: contacts,
+        vault: vault,
+      );
+
+      state = state.copyWith(
+        contacts: contacts,
+        friendships: friendships,
+        selectedPeerId: selectedPeerId,
+        clearSelectedPeer: selectedPeerId == null,
+        flights: flights,
+        messagesById: {for (final m in messages) m.id: m},
+        decryptedById: decrypted.texts,
+        failedDecryptIds: decrypted.failedIds,
+        nowUtc: DateTime.now().toUtc(),
+        isLoading: false,
+      );
+
+      for (final flight in flights.where((f) => !f.isLandedAt(state.nowUtc))) {
+        if (!state.windByFlightId.containsKey(flight.id)) {
+          unawaited(_fetchWind(flight));
+        }
+      }
+    } catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: 'Sync failed: $e',
+      );
+    }
+  }
+
+  Future<void> refreshMessages() async {
+    final repo = ref.read(loftRepositoryProvider);
+    final vault = ref.read(authControllerProvider);
+    if (repo == null || vault.stage != VaultStage.unlocked) return;
+
+    try {
+      final messages = await repo.fetchUnlockedMessages();
+      final decrypted = await _decryptMessages(
+        messages: messages,
+        contacts: state.contacts,
+        vault: vault,
+      );
+      state = state.copyWith(
+        messagesById: {for (final m in messages) m.id: m},
+        decryptedById: decrypted.texts,
+        failedDecryptIds: decrypted.failedIds,
+        nowUtc: DateTime.now().toUtc(),
+      );
+    } catch (_) {
+      // Will retry on next periodic sync.
+    }
+  }
+
+  Future<({Map<String, String> texts, Set<String> failedIds})>
+      _decryptMessages({
+    required List<MessageRow> messages,
+    required List<PeerProfile> contacts,
+    required AuthVaultState vault,
+  }) async {
+    final identity = vault.identity;
+    final myUserId = vault.userId;
+    if (identity == null || myUserId == null) {
+      return (texts: const <String, String>{}, failedIds: const <String>{});
+    }
+
+    final e2ee = ref.read(e2eeServiceProvider);
+    final contactMap = {for (final c in contacts) c.id: c};
+    final texts = <String, String>{...state.decryptedById};
+    final failedIds = <String>{};
+
+    for (final msg in messages) {
+      if (texts.containsKey(msg.id)) continue;
+
+      final peerId = msg.senderId == myUserId ? msg.recipientId : msg.senderId;
+      final peer = contactMap[peerId];
+      if (peer == null) {
+        failedIds.add(msg.id);
+        continue;
+      }
+
+      try {
+        final clear = await e2ee.decryptMessage(
+          payload: EncryptedPayload(
+            ciphertextBase64: msg.ciphertext,
+            nonceBase64: msg.nonce,
+          ),
+          myKeyPair: identity.keyPair,
+          peerPublicKeyBase64: peer.publicKey,
+        );
+        texts[msg.id] = clear;
+      } catch (_) {
+        failedIds.add(msg.id);
+      }
+    }
+
+    return (texts: texts, failedIds: failedIds);
+  }
+
+  Future<SnappedLocation?> syncForegroundLocation({bool silent = false}) async {
+    final repo = ref.read(loftRepositoryProvider);
+    final h3Service = ref.read(h3LocationServiceProvider);
+    final userId = ref.read(authControllerProvider).userId;
+    if (repo == null || userId == null) return null;
+
+    state = state.copyWith(
+      isSyncingLocation: true,
+      clearError: !silent,
+      clearStatus: !silent,
+    );
+
+    try {
+      final snapped = await h3Service.acquireCoarseSnappedLocation();
+      await repo.syncH3Location(userId: userId, snapped: snapped);
+      ref
+          .read(authControllerProvider.notifier)
+          .updateProfileH3Cell(snapped.h3Cell);
+      state = state.copyWith(
+        myLocation: snapped,
+        isSyncingLocation: false,
+        statusMessage: silent
+            ? null
+            : 'Location snapped to H3 Res 9 cell ${snapped.h3Cell}',
+      );
+      return snapped;
+    } catch (e) {
+      state = state.copyWith(
+        isSyncingLocation: false,
+        errorMessage: silent ? null : '$e',
+      );
+      return null;
+    }
+  }
+
+  Future<void> applyCityPreset(CoarseCityPreset preset) async {
+    final repo = ref.read(loftRepositoryProvider);
+    final h3Service = ref.read(h3LocationServiceProvider);
+    final userId = ref.read(authControllerProvider).userId;
+    if (repo == null || userId == null) return;
+
+    state = state.copyWith(
+      isSyncingLocation: true,
+      clearError: true,
+      clearStatus: true,
+    );
+
+    try {
+      final snapped = await h3Service.snapCoordinates(
+        latitude: preset.lat,
+        longitude: preset.lng,
+      );
+      await repo.syncH3Location(userId: userId, snapped: snapped);
+      ref
+          .read(authControllerProvider.notifier)
+          .updateProfileH3Cell(snapped.h3Cell);
+      state = state.copyWith(
+        myLocation: snapped,
+        isSyncingLocation: false,
+        statusMessage:
+            'Snapped ${preset.name} to H3 Res 9 cell ${snapped.h3Cell}',
+      );
+    } catch (e) {
+      state = state.copyWith(
+        isSyncingLocation: false,
+        errorMessage: 'Failed to set H3 city location: $e',
+      );
+    }
+  }
+
+  void selectPeer(String? peerId) {
+    state = state.copyWith(selectedPeerId: peerId, clearError: true);
+  }
+
+  Future<bool> sendEncryptedMessage({
+    required PeerProfile recipient,
+    required String plaintext,
+  }) async {
+    final trimmed = plaintext.trim();
+    if (trimmed.isEmpty) return false;
+
+    final repo = ref.read(loftRepositoryProvider);
+    final vault = ref.read(authControllerProvider);
+    final identity = vault.identity;
+    if (repo == null || identity == null) return false;
+
+    state = state.copyWith(
+      isSending: true,
+      clearError: true,
+      clearStatus: true,
+    );
+
+    try {
+      if (state.myLocation == null) {
+        final snapped = await syncForegroundLocation();
+        if (snapped == null) {
+          state = state.copyWith(isSending: false);
+          return false;
+        }
+      }
+
+      final e2ee = ref.read(e2eeServiceProvider);
+      final encrypted = await e2ee.encryptMessage(
+        plaintext: trimmed,
+        myKeyPair: identity.keyPair,
+        peerPublicKeyBase64: recipient.publicKey,
+      );
+
+      final flight = await repo.sendPigeon(
+        recipientId: recipient.id,
+        ciphertextBase64: encrypted.ciphertextBase64,
+        nonceBase64: encrypted.nonceBase64,
+      );
+
+      await repo.broadcastFlightPing(recipientId: recipient.id);
+      await refreshAll(silent: true);
+
+      final km = (flight.distanceMeters / 1000).toStringAsFixed(1);
+      final eta = flight.remainingAt(DateTime.now().toUtc());
+      state = state.copyWith(
+        isSending: false,
+        statusMessage:
+            'Pigeon launched to @${recipient.username} ($km km, arrives in ~${EuTimeFormat.formatDuration(eta)} at ${EuTimeFormat.formatTime(flight.deliverAt)}).',
+      );
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        isSending: false,
+        errorMessage: 'Could not send pigeon: $e',
+      );
+      return false;
+    }
+  }
+
+  Future<String?> sendFriendRequest(String username) async {
+    final repo = ref.read(loftRepositoryProvider);
+    if (repo == null) return 'Not connected.';
+    final clean = username.trim().replaceFirst(RegExp(r'^@+'), '');
+    if (!RegExp(r'^[a-zA-Z0-9_.-]{2,32}$').hasMatch(clean)) {
+      return 'Enter a valid username (2–32 chars: letters, numbers, _ . -).';
+    }
+
+    try {
+      final record = await repo.requestFriendByUsername(clean);
+      await refreshAll(silent: true);
+      state = state.copyWith(
+        statusMessage: record.isAccepted
+            ? 'You are now friends with @${record.peerUsername}!'
+            : 'Friend request sent to @${record.peerUsername}.',
+        clearError: true,
+      );
+      return null;
+    } on PostgrestException catch (e) {
+      return e.message;
+    } catch (e) {
+      return 'Could not send friend request: $e';
+    }
+  }
+
+  Future<void> acceptFriendRequest(FriendshipRecord request) async {
+    final repo = ref.read(loftRepositoryProvider);
+    if (repo == null) return;
+    try {
+      await repo.acceptFriendRequest(request.id);
+      await refreshAll(silent: true);
+      state = state.copyWith(
+        statusMessage: 'Accepted @${request.peerUsername}.',
+        clearError: true,
+      );
+    } on PostgrestException catch (e) {
+      state = state.copyWith(errorMessage: e.message);
+    } catch (e) {
+      state = state.copyWith(errorMessage: 'Could not accept request: $e');
+    }
+  }
+
+  Future<void> removeFriendship(FriendshipRecord friendship) async {
+    final repo = ref.read(loftRepositoryProvider);
+    if (repo == null) return;
+    try {
+      await repo.removeFriendship(friendship.id);
+      await refreshAll(silent: true);
+      state = state.copyWith(
+        statusMessage: friendship.isAccepted
+            ? 'Removed @${friendship.peerUsername} from friends.'
+            : 'Removed request for @${friendship.peerUsername}.',
+        clearError: true,
+      );
+    } on PostgrestException catch (e) {
+      state = state.copyWith(errorMessage: e.message);
+    } catch (e) {
+      state = state.copyWith(errorMessage: 'Could not update friendship: $e');
+    }
+  }
+
+  Future<void> _fetchWind(FlightRecord flight) async {
+    final mid = GreatCircle.interpolate(flight.origin, flight.destination, 0.5);
+    final bearing = GreatCircle.bearingDegrees(flight.origin, flight.destination);
+    final wind = await ref.read(weatherWindServiceProvider).fetchWindForFlight(
+          latitude: mid.latitude,
+          longitude: mid.longitude,
+          flightBearingDegrees: bearing,
+        );
+    if (wind != null) {
+      state = state.copyWith(
+        windByFlightId: {...state.windByFlightId, flight.id: wind},
+      );
+    }
+  }
+}
