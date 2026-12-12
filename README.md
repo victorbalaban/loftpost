@@ -194,7 +194,9 @@ This repository includes [`.github/workflows/deploy-pages.yml`](.github/workflow
 
 ## Contributing
 
-Contributions, issues, and feature requests are welcome! Feel free to open an issue or submit a pull request.
+Contributions, issues, and feature requests are welcome! Please read the [Contributing Guide](CONTRIBUTING.md) and [Code of Conduct](CODE_OF_CONDUCT.md) before opening a pull request.
+
+To report a security vulnerability privately, see [SECURITY.md](SECURITY.md).
 
 ## License
 
