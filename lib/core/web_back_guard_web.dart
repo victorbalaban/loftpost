@@ -1,7 +1,7 @@
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/foundation.dart' show VoidCallback;
 import 'package:web/web.dart' as web;
 
 const String _kGuardKey = 'loftpostBackGuard';
@@ -33,8 +33,8 @@ void _ensureGuardState() {
 
 /// Prevents mobile browsers and standalone PWAs from exiting or navigating
 /// to a blank screen on back gestures/buttons when `window.history` has no
-/// prior entry, and routes the gesture into Flutter's `handlePopRoute`.
-void initWebBackGuard() {
+/// prior entry, and routes the gesture into Flutter's navigator via [onPopRoute].
+void initWebBackGuard({required VoidCallback onPopRoute}) {
   if (_initialized || !_shouldGuardBackNavigation()) return;
   _initialized = true;
 
@@ -51,7 +51,7 @@ void initWebBackGuard() {
     ((web.Event event) {
       event.stopImmediatePropagation();
       _ensureGuardState();
-      WidgetsBinding.instance.handlePopRoute();
+      onPopRoute();
     }).toJS,
     true.toJS,
   );

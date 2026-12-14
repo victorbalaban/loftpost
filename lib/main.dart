@@ -15,6 +15,8 @@ import 'features/demo/demo_controller.dart';
 import 'features/demo/demo_screen.dart';
 import 'features/home/loft_shell_screen.dart';
 
+final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
@@ -29,7 +31,9 @@ Future<void> main() async {
 
   if (kIsWeb) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      initWebBackGuard();
+      initWebBackGuard(
+        onPopRoute: () => _rootNavigatorKey.currentState?.maybePop(),
+      );
     });
   }
 }
@@ -44,6 +48,7 @@ class LoftpostApp extends ConsumerWidget {
     final themeMode = ref.watch(themeModeProvider);
 
     return MaterialApp(
+      navigatorKey: _rootNavigatorKey,
       title: 'Loftpost',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
