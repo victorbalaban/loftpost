@@ -263,13 +263,9 @@ class _FlightMapCanvasState extends State<FlightMapCanvas> {
                 ],
               ],
             ),
-            RichAttributionWidget(
-              attributions: [
-                TextSourceAttribution(
-                  'OpenStreetMap contributors',
-                  onTap: () {},
-                ),
-              ],
+            ExpandableAttributionLayer(
+              expandedBuilder: (context) =>
+                  const Text('OpenStreetMap contributors'),
             ),
           ],
         ),
