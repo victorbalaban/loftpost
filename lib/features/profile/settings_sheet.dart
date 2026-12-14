@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/config.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/theme_controller.dart';
+import '../../core/widgets/sketch_modal_sheet.dart';
 import '../../push/push_controller.dart';
 import '../../push/web_push_client.dart';
 import '../auth/auth_controller.dart';
@@ -13,10 +14,8 @@ const String kAppVersion = '1.0.0';
 
 /// Opens the Settings modal sheet from the Profile page topbar.
 Future<void> showSettingsSheet(BuildContext context) {
-  return showModalBottomSheet<void>(
+  return showSketchModalBottomSheet<void>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
     showDragHandle: true,
     builder: (_) => const SettingsSheet(),
   );

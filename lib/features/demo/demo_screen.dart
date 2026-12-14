@@ -41,7 +41,17 @@ class _DemoScreenState extends ConsumerState<DemoScreen> {
     final stats = FlightStats.fromFlights(demo.flights, demo.nowUtc);
     final scheme = Theme.of(context).colorScheme;
 
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_tabIndex != 0) {
+          setState(() => _tabIndex = 0);
+        } else {
+          ctrl.exitDemoMode();
+        }
+      },
+      child: Scaffold(
       appBar: AppBar(
         title: const LoftpostAppBarTitle(),
         actions: [
@@ -181,6 +191,7 @@ class _DemoScreenState extends ConsumerState<DemoScreen> {
           ),
         ],
       ),
+    ),
     );
   }
 }
@@ -233,10 +244,11 @@ class _DemoChatTab extends StatelessWidget {
         const Divider(height: 1),
         Expanded(
           child: ListView.builder(
+            reverse: true,
             padding: const EdgeInsets.all(12),
             itemCount: sorted.length,
             itemBuilder: (context, index) {
-              final flight = sorted[index];
+              final flight = sorted[sorted.length - 1 - index];
               return PigeonMessageBubble(
                 flight: flight,
                 isMine: flight.senderId == DemoState.myUserId,
@@ -258,7 +270,8 @@ class _DemoChatTab extends StatelessWidget {
                     controller: controller,
                     minLines: 1,
                     maxLines: 3,
-                    onSubmitted: (_) => onSend(),
+                    keyboardType: TextInputType.multiline,
+                    textInputAction: TextInputAction.newline,
                     decoration: const InputDecoration(
                       hintText: 'Write a note to Pip in Tokyo...',
                     ),

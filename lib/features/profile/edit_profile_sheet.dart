@@ -2,19 +2,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/sketch_modal_sheet.dart';
 import '../auth/auth_controller.dart';
 import '../auth/auth_models.dart';
 import 'profile_avatars.dart';
 
 /// Opens a modal sheet to edit the current user's avatar, display name, and bio.
-Future<void> showEditProfileSheet(
-  BuildContext context, {
-  required UserProfile profile,
-}) {
-  return showModalBottomSheet<void>(
+Future<void> showEditProfileSheet(BuildContext context, {required UserProfile profile}) {
+  return showSketchModalBottomSheet<void>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
     showDragHandle: true,
     builder: (_) => EditProfileSheet(profile: profile),
   );
@@ -59,11 +55,7 @@ class _EditProfileSheetState extends ConsumerState<EditProfileSheet> {
 
     final err = await ref
         .read(authControllerProvider.notifier)
-        .updateProfileDetails(
-          displayName: _nameCtrl.text,
-          bio: _bioCtrl.text,
-          avatarId: _selectedAvatarId,
-        );
+        .updateProfileDetails(displayName: _nameCtrl.text, bio: _bioCtrl.text, avatarId: _selectedAvatarId);
 
     if (!mounted) return;
     if (err != null) {
@@ -85,9 +77,7 @@ class _EditProfileSheetState extends ConsumerState<EditProfileSheet> {
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
       child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(context).size.height * 0.85,
-        ),
+        constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.85),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -97,17 +87,11 @@ class _EditProfileSheetState extends ConsumerState<EditProfileSheet> {
                 children: [
                   Text('Edit Profile', style: textTheme.titleLarge),
                   const Spacer(),
-                  Text(
-                    '@${widget.profile.username}',
-                    style: AppTypography.mutedBodyMedium(context),
-                  ),
+                  Text('@${widget.profile.username}', style: AppTypography.mutedBodyMedium(context)),
                 ],
               ),
               const SizedBox(height: 16),
-              Text(
-                'Choose your loft badge',
-                style: textTheme.titleSmall,
-              ),
+              Text('Choose your loft badge', style: textTheme.titleSmall),
               const SizedBox(height: 10),
               GridView.builder(
                 shrinkWrap: true,
@@ -124,35 +108,25 @@ class _EditProfileSheetState extends ConsumerState<EditProfileSheet> {
                   final selected = preset.id == _selectedAvatarId;
                   return InkWell(
                     borderRadius: AppRadii.callout,
-                    onTap: _saving
-                        ? null
-                        : () => setState(() => _selectedAvatarId = preset.id),
+                    onTap: _saving ? null : () => setState(() => _selectedAvatarId = preset.id),
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 160),
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 6,
-                        horizontal: 4,
-                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
                       decoration: BoxDecoration(
                         borderRadius: AppRadii.callout,
-                        color: selected
-                            ? preset.accentColor.withValues(alpha: 0.16)
-                            : AppColors.of(context).surfaceTintSubtle,
+                        color:
+                            selected
+                                ? preset.accentColor.withValues(alpha: 0.16)
+                                : AppColors.of(context).surfaceTintSubtle,
                         border: Border.all(
-                          color: selected
-                              ? preset.accentColor
-                              : AppColors.of(context).borderSubtle,
+                          color: selected ? preset.accentColor : AppColors.of(context).borderSubtle,
                           width: selected ? 2.5 : 1.5,
                         ),
                       ),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          PigeonAvatarBadge(
-                            avatarId: preset.id,
-                            radius: 20,
-                            showBorder: selected,
-                          ),
+                          PigeonAvatarBadge(avatarId: preset.id, radius: 20, showBorder: selected),
                           const SizedBox(height: 4),
                           Text(
                             preset.label,
@@ -161,9 +135,7 @@ class _EditProfileSheetState extends ConsumerState<EditProfileSheet> {
                             textAlign: TextAlign.center,
                             style: AppTypography.microLabel(
                               context,
-                              color: selected
-                                  ? preset.accentColor
-                                  : AppColors.of(context).inkSecondary,
+                              color: selected ? preset.accentColor : AppColors.of(context).inkSecondary,
                             ),
                           ),
                         ],
@@ -178,10 +150,7 @@ class _EditProfileSheetState extends ConsumerState<EditProfileSheet> {
                 maxLength: 50,
                 textInputAction: TextInputAction.next,
                 enabled: !_saving,
-                decoration: const InputDecoration(
-                  labelText: 'Display name',
-                  hintText: 'e.g. Alex Mercer',
-                ),
+                decoration: const InputDecoration(labelText: 'Display name', hintText: 'e.g. Alex Mercer'),
               ),
               const SizedBox(height: 12),
               TextField(
@@ -197,22 +166,17 @@ class _EditProfileSheetState extends ConsumerState<EditProfileSheet> {
               ),
               if (_error != null) ...[
                 const SizedBox(height: 8),
-                Text(
-                  _error!,
-                  style: AppTypography.errorCaption(scheme),
-                ),
+                Text(_error!, style: AppTypography.errorCaption(scheme)),
               ],
               const SizedBox(height: 16),
               FilledButton(
                 onPressed: _saving ? null : _save,
-                child: _saving
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('Save Profile'),
+                child:
+                    _saving
+                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Text('Save Profile'),
               ),
+              const SizedBox(height: 16),
             ],
           ),
         ),

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/sketch_modal_sheet.dart';
 import '../auth/auth_controller.dart';
 import '../flights/loft_controller.dart';
 import '../profile/friend_profile_sheet.dart';
@@ -9,10 +10,8 @@ import '../profile/profile_avatars.dart';
 
 /// Opens the Friends & Friend Requests modal sheet.
 Future<void> showFriendsSheet(BuildContext context) {
-  return showModalBottomSheet<void>(
+  return showSketchModalBottomSheet<void>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
     showDragHandle: true,
     builder: (_) => const FriendsSheet(),
   );

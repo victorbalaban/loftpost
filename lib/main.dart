@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -41,19 +42,22 @@ class LoftpostApp extends ConsumerWidget {
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: themeMode,
-      home: demo.isActive
-          ? const DemoScreen()
-          : switch (vault.stage) {
-              VaultStage.loading => const Scaffold(
-                  body: Center(child: CircularProgressIndicator()),
-                ),
-              VaultStage.locked => const UnlockVaultScreen(),
-              VaultStage.unlocked => const LoftShellScreen(),
-              VaultStage.unconfigured ||
-              VaultStage.unauthenticated ||
-              VaultStage.needsKeySetup =>
-                const AuthScreen(),
-            },
+      home: PopScope(
+        canPop: !kIsWeb,
+        child: demo.isActive
+            ? const DemoScreen()
+            : switch (vault.stage) {
+                VaultStage.loading => const Scaffold(
+                    body: Center(child: CircularProgressIndicator()),
+                  ),
+                VaultStage.locked => const UnlockVaultScreen(),
+                VaultStage.unlocked => const LoftShellScreen(),
+                VaultStage.unconfigured ||
+                VaultStage.unauthenticated ||
+                VaultStage.needsKeySetup =>
+                  const AuthScreen(),
+              },
+      ),
     );
   }
 }

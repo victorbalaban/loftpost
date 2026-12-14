@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/time_format.dart';
+import '../../core/widgets/sketch_modal_sheet.dart';
 import '../auth/auth_controller.dart';
 import '../flights/flight_gamification.dart';
 import '../flights/flight_models.dart';
@@ -13,7 +14,9 @@ import '../friends/friends_sheet.dart';
 const double _kDesktopBreakpoint = 720;
 
 class E2eeChatView extends ConsumerStatefulWidget {
-  const E2eeChatView({super.key});
+  const E2eeChatView({super.key, this.isActive = true});
+
+  final bool isActive;
 
   @override
   ConsumerState<E2eeChatView> createState() => _E2eeChatViewState();
@@ -21,18 +24,36 @@ class E2eeChatView extends ConsumerStatefulWidget {
 
 class _E2eeChatViewState extends ConsumerState<E2eeChatView> {
   final _msgCtrl = TextEditingController();
+  final _msgFocusNode = FocusNode();
   final _searchCtrl = TextEditingController();
   final _scrollCtrl = ScrollController();
 
   bool _mobileThreadOpen = false;
+  bool _wasMsgFocused = false;
   String _searchQuery = '';
 
   @override
+  void initState() {
+    super.initState();
+    _msgFocusNode.addListener(_handleMsgFocusChange);
+  }
+
+  @override
   void dispose() {
+    _msgFocusNode.removeListener(_handleMsgFocusChange);
+    _msgFocusNode.dispose();
     _msgCtrl.dispose();
     _searchCtrl.dispose();
     _scrollCtrl.dispose();
     super.dispose();
+  }
+
+  void _handleMsgFocusChange() {
+    final isFocused = _msgFocusNode.hasFocus;
+    if (isFocused && !_wasMsgFocused) {
+      _scrollToBottom();
+    }
+    _wasMsgFocused = isFocused;
   }
 
   Future<void> _send(PeerProfile peer) async {
@@ -50,8 +71,9 @@ class _E2eeChatViewState extends ConsumerState<E2eeChatView> {
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_scrollCtrl.hasClients) return;
+      if (_scrollCtrl.offset <= 0.0) return;
       _scrollCtrl.animateTo(
-        _scrollCtrl.position.maxScrollExtent,
+        0.0,
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOut,
       );
@@ -65,18 +87,8 @@ class _E2eeChatViewState extends ConsumerState<E2eeChatView> {
   }
 
   Future<void> _showNewChatPicker(List<PeerProfile> contacts) async {
-    final semantic = AppColors.of(context);
-    final picked = await showModalBottomSheet<PeerProfile>(
+    final picked = await showSketchModalBottomSheet<PeerProfile>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: semantic.cardBg,
-      shape: RoundedRectangleBorder(
-        borderRadius: AppRadii.sheetTop,
-        side: BorderSide(
-          color: semantic.borderSketch,
-          width: AppTheme.borderWidth,
-        ),
-      ),
       builder: (ctx) => _NewChatPickerSheet(contacts: contacts),
     );
     if (picked != null && mounted) {
@@ -143,7 +155,6 @@ class _E2eeChatViewState extends ConsumerState<E2eeChatView> {
   @override
   Widget build(BuildContext context) {
     final loft = ref.watch(loftControllerProvider);
-    final ctrl = ref.read(loftControllerProvider.notifier);
     final myUserId = ref.watch(authControllerProvider).userId;
     final incomingCount =
         myUserId == null ? 0 : loft.incomingRequests(myUserId).length;
@@ -157,7 +168,6 @@ class _E2eeChatViewState extends ConsumerState<E2eeChatView> {
       return _NoFriendsEmptyState(
         incomingCount: incomingCount,
         onAddFriend: () => showFriendsSheet(context),
-        onRefresh: ctrl.refreshAll,
       );
     }
 
@@ -190,7 +200,6 @@ class _E2eeChatViewState extends ConsumerState<E2eeChatView> {
                   onSearchChanged: (v) => setState(() => _searchQuery = v),
                   onSelectConversation: (c) => _openChat(c.peer),
                   onNewChat: () => _showNewChatPicker(loft.contacts),
-                  onRefresh: ctrl.refreshAll,
                 ),
               ),
               VerticalDivider(
@@ -209,9 +218,9 @@ class _E2eeChatViewState extends ConsumerState<E2eeChatView> {
                         peer: selectedPeer,
                         showBackButton: false,
                         msgController: _msgCtrl,
+                        msgFocusNode: _msgFocusNode,
                         scrollController: _scrollCtrl,
                         onBack: () {},
-                        onRefresh: ctrl.refreshAll,
                         onSend: () => _send(selectedPeer),
                       ),
               ),
@@ -221,16 +230,24 @@ class _E2eeChatViewState extends ConsumerState<E2eeChatView> {
 
         // Mobile drill-down: Inbox -> Chat Thread
         if (_mobileThreadOpen && selectedPeer != null) {
-          return _ChatThreadPane(
-            loft: loft,
-            myUserId: myUserId,
-            peer: selectedPeer,
-            showBackButton: true,
-            msgController: _msgCtrl,
-            scrollController: _scrollCtrl,
-            onBack: () => setState(() => _mobileThreadOpen = false),
-            onRefresh: ctrl.refreshAll,
-            onSend: () => _send(selectedPeer),
+          return PopScope(
+            canPop: !widget.isActive,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop && mounted) {
+                setState(() => _mobileThreadOpen = false);
+              }
+            },
+            child: _ChatThreadPane(
+              loft: loft,
+              myUserId: myUserId,
+              peer: selectedPeer,
+              showBackButton: true,
+              msgController: _msgCtrl,
+              msgFocusNode: _msgFocusNode,
+              scrollController: _scrollCtrl,
+              onBack: () => setState(() => _mobileThreadOpen = false),
+              onSend: () => _send(selectedPeer),
+            ),
           );
         }
 
@@ -243,7 +260,6 @@ class _E2eeChatViewState extends ConsumerState<E2eeChatView> {
           onSearchChanged: (v) => setState(() => _searchQuery = v),
           onSelectConversation: (c) => _openChat(c.peer),
           onNewChat: () => _showNewChatPicker(loft.contacts),
-          onRefresh: ctrl.refreshAll,
         );
       },
     );
@@ -270,12 +286,10 @@ class _NoFriendsEmptyState extends StatelessWidget {
   const _NoFriendsEmptyState({
     required this.incomingCount,
     required this.onAddFriend,
-    required this.onRefresh,
   });
 
   final int incomingCount;
   final VoidCallback onAddFriend;
-  final VoidCallback onRefresh;
 
   @override
   Widget build(BuildContext context) {
@@ -304,26 +318,14 @@ class _NoFriendsEmptyState extends StatelessWidget {
               style: AppTypography.secondaryBodySmall(context),
             ),
             const SizedBox(height: 16),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              alignment: WrapAlignment.center,
-              children: [
-                FilledButton.icon(
-                  onPressed: onAddFriend,
-                  icon: const Icon(Icons.person_add_alt_1),
-                  label: Text(
-                    incomingCount > 0
-                        ? 'Friends ($incomingCount request${incomingCount == 1 ? '' : 's'})'
-                        : 'Add friend by @username',
-                  ),
-                ),
-                OutlinedButton.icon(
-                  onPressed: onRefresh,
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Refresh'),
-                ),
-              ],
+            FilledButton.icon(
+              onPressed: onAddFriend,
+              icon: const Icon(Icons.person_add_alt_1),
+              label: Text(
+                incomingCount > 0
+                    ? 'Friends ($incomingCount request${incomingCount == 1 ? '' : 's'})'
+                    : 'Add friend by @username',
+              ),
             ),
           ],
         ),
@@ -342,7 +344,6 @@ class _ConversationListPane extends StatelessWidget {
     required this.onSearchChanged,
     required this.onSelectConversation,
     required this.onNewChat,
-    required this.onRefresh,
   });
 
   final List<_ConversationSummary> conversations;
@@ -353,7 +354,6 @@ class _ConversationListPane extends StatelessWidget {
   final ValueChanged<String> onSearchChanged;
   final ValueChanged<_ConversationSummary> onSelectConversation;
   final VoidCallback onNewChat;
-  final VoidCallback onRefresh;
 
   @override
   Widget build(BuildContext context) {
@@ -368,11 +368,6 @@ class _ConversationListPane extends StatelessWidget {
                 style: AppTypography.semiBoldTitleLarge(context),
               ),
               const Spacer(),
-              IconButton(
-                tooltip: 'Refresh',
-                onPressed: onRefresh,
-                icon: const Icon(Icons.refresh),
-              ),
               FilledButton.tonalIcon(
                 onPressed: onNewChat,
                 icon: const Icon(Icons.edit_square, size: 18),
@@ -659,9 +654,9 @@ class _ChatThreadPane extends StatelessWidget {
     required this.peer,
     required this.showBackButton,
     required this.msgController,
+    required this.msgFocusNode,
     required this.scrollController,
     required this.onBack,
-    required this.onRefresh,
     required this.onSend,
   });
 
@@ -670,9 +665,9 @@ class _ChatThreadPane extends StatelessWidget {
   final PeerProfile peer;
   final bool showBackButton;
   final TextEditingController msgController;
+  final FocusNode msgFocusNode;
   final ScrollController scrollController;
   final VoidCallback onBack;
-  final VoidCallback onRefresh;
   final VoidCallback onSend;
 
   @override
@@ -756,11 +751,6 @@ class _ChatThreadPane extends StatelessWidget {
                   ],
                 ),
               ),
-              IconButton(
-                tooltip: 'Check for landed pigeons',
-                onPressed: onRefresh,
-                icon: const Icon(Icons.refresh),
-              ),
             ],
           ),
         ),
@@ -790,12 +780,15 @@ class _ChatThreadPane extends StatelessWidget {
                 )
               : ListView.builder(
                   controller: scrollController,
+                  reverse: true,
                   padding:
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   itemCount: peerFlights.length,
                   itemBuilder: (context, index) {
-                    final flight = peerFlights[index];
-                    final prev = index > 0 ? peerFlights[index - 1] : null;
+                    final flightIndex = peerFlights.length - 1 - index;
+                    final flight = peerFlights[flightIndex];
+                    final prev =
+                        flightIndex > 0 ? peerFlights[flightIndex - 1] : null;
                     final showDateHeader = prev == null ||
                         !_isSameLocalDay(prev.sentAt, flight.sentAt);
 
@@ -839,11 +832,12 @@ class _ChatThreadPane extends StatelessWidget {
                 Expanded(
                   child: TextField(
                     controller: msgController,
+                    focusNode: msgFocusNode,
                     minLines: 1,
                     maxLines: 4,
+                    keyboardType: TextInputType.multiline,
+                    textInputAction: TextInputAction.newline,
                     enabled: !loft.isSending && peer.hasLocation,
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: (_) => onSend(),
                     decoration: InputDecoration(
                       hintText: peer.hasLocation
                           ? 'Message @${peer.username}...'

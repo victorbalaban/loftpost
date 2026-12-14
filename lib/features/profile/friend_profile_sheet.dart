@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/sketch_modal_sheet.dart';
 import '../flights/flight_gamification.dart';
 import '../flights/flight_models.dart';
 import '../flights/loft_controller.dart';
@@ -14,10 +15,8 @@ Future<void> showFriendProfileSheet(
   PeerProfile? peer,
   VoidCallback? onSendPigeon,
 }) {
-  return showModalBottomSheet<void>(
+  return showSketchModalBottomSheet<void>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
     showDragHandle: true,
     builder: (_) => FriendProfileSheet(
       friendship: friendship,

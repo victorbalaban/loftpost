@@ -35,7 +35,14 @@ class _LoftShellScreenState extends ConsumerState<LoftShellScreen> {
 
     final semantic = AppColors.of(context);
 
-    return Scaffold(
+    return PopScope(
+      canPop: _tabIndex == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _tabIndex != 0 && mounted) {
+          setState(() => _tabIndex = 0);
+        }
+      },
+      child: Scaffold(
       appBar: AppBar(
         title: const LoftpostAppBarTitle(),
         shape: Border(
@@ -75,7 +82,7 @@ class _LoftShellScreenState extends ConsumerState<LoftShellScreen> {
               index: _tabIndex,
               children: [
                 const FlightMapView(),
-                const E2eeChatView(),
+                E2eeChatView(isActive: _tabIndex == 1),
                 ProfileView(
                   onNavigateToMap: () => setState(() => _tabIndex = 0),
                 ),
@@ -140,6 +147,7 @@ class _LoftShellScreenState extends ConsumerState<LoftShellScreen> {
           },
         ),
       ),
+    ),
     );
   }
 }

@@ -79,40 +79,26 @@ class AppRadii {
 
   static final BorderRadius pillRadius = BorderRadius.circular(pill);
 
-  static const BorderRadius sheetTop = BorderRadius.only(
-    topLeft: Radius.circular(20),
-    topRight: Radius.circular(28),
-  );
+  static const BorderRadius sheetTop = BorderRadius.only(topLeft: Radius.circular(20), topRight: Radius.circular(28));
 
   static BorderRadius chatBubble({required bool isMine}) => BorderRadius.only(
-        topLeft: Radius.circular(isMine ? 18 : 14),
-        topRight: Radius.circular(isMine ? 14 : 22),
-        bottomLeft: Radius.circular(isMine ? 20 : xs),
-        bottomRight: Radius.circular(isMine ? xs : 18),
-      );
+    topLeft: Radius.circular(isMine ? 18 : 14),
+    topRight: Radius.circular(isMine ? 14 : 22),
+    bottomLeft: Radius.circular(isMine ? 20 : xs),
+    bottomRight: Radius.circular(isMine ? xs : 18),
+  );
 }
 
 /// Centralized hard-offset sketch shadows (zero blur).
 class AppShadows {
   const AppShadows._();
 
-  static List<BoxShadow> hardOffset(
-    BuildContext context, {
-    Offset offset = const Offset(4, 4),
-  }) {
+  static List<BoxShadow> hardOffset(BuildContext context, {Offset offset = const Offset(4, 4)}) {
     final semantic = AppColors.of(context);
-    return [
-      BoxShadow(
-        color: semantic.shadowHard,
-        offset: offset,
-        blurRadius: 0,
-        spreadRadius: 0,
-      ),
-    ];
+    return [BoxShadow(color: semantic.shadowHard, offset: offset, blurRadius: 0, spreadRadius: 0)];
   }
 
-  static List<BoxShadow> hardOffsetSmall(BuildContext context) =>
-      hardOffset(context, offset: const Offset(2, 2));
+  static List<BoxShadow> hardOffsetSmall(BuildContext context) => hardOffset(context, offset: const Offset(2, 2));
 }
 
 /// Sketch Hand-Drawn (Mobile) theme supporting both Light (warm paper)
@@ -138,30 +124,16 @@ class AppTheme {
     return BoxDecoration(
       color: color ?? semantic.cardBg,
       borderRadius: borderRadius ?? AppRadii.card,
-      border: Border.all(
-        color: borderColor ?? semantic.borderSketch,
-        width: width,
-      ),
-      boxShadow: withShadow
-          ? AppShadows.hardOffset(context, offset: shadowOffset)
-          : null,
+      border: Border.all(color: borderColor ?? semantic.borderSketch, width: width),
+      boxShadow: withShadow ? AppShadows.hardOffset(context, offset: shadowOffset) : null,
     );
   }
 
-  static ThemeData light() => _buildTheme(
-        brightness: Brightness.light,
-        semantic: LoftSemanticColors.light,
-      );
+  static ThemeData light() => _buildTheme(brightness: Brightness.light, semantic: LoftSemanticColors.light);
 
-  static ThemeData dark() => _buildTheme(
-        brightness: Brightness.dark,
-        semantic: LoftSemanticColors.dark,
-      );
+  static ThemeData dark() => _buildTheme(brightness: Brightness.dark, semantic: LoftSemanticColors.dark);
 
-  static ThemeData _buildTheme({
-    required Brightness brightness,
-    required LoftSemanticColors semantic,
-  }) {
+  static ThemeData _buildTheme({required Brightness brightness, required LoftSemanticColors semantic}) {
     final isDark = brightness == Brightness.dark;
     final primary = semantic.markerRed;
     final secondary = semantic.pencilBlue;
@@ -195,15 +167,12 @@ class AppTheme {
 
     final textTheme = AppTypography.textTheme(scheme, semantic);
 
-    OutlinedBorder sketchShape([BorderRadius radius = AppRadii.input]) =>
-        RoundedRectangleBorder(
-          borderRadius: radius,
-          side: BorderSide(color: semantic.borderSketch, width: borderWidth),
-        );
+    OutlinedBorder sketchShape([BorderRadius radius = AppRadii.input]) => RoundedRectangleBorder(
+      borderRadius: radius,
+      side: BorderSide(color: semantic.borderSketch, width: borderWidth),
+    );
 
-    WidgetStateProperty<OutlinedBorder?> focusAwareShape(
-      BorderRadius radius,
-    ) =>
+    WidgetStateProperty<OutlinedBorder?> focusAwareShape(BorderRadius radius) =>
         WidgetStateProperty.resolveWith((states) {
           final focused = states.contains(WidgetState.focused);
           return RoundedRectangleBorder(
@@ -257,16 +226,11 @@ class AppTheme {
       ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: semantic.inkPrimary,
-        contentTextStyle: textTheme.bodyMedium?.copyWith(
-          color: semantic.paperBg,
-        ),
+        contentTextStyle: textTheme.bodyMedium?.copyWith(color: semantic.paperBg),
         shape: sketchShape(AppRadii.input),
         behavior: SnackBarBehavior.floating,
       ),
-      dividerTheme: DividerThemeData(
-        color: semantic.borderDivider,
-        thickness: 1.5,
-      ),
+      dividerTheme: DividerThemeData(color: semantic.borderDivider, thickness: 1.5),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: semantic.cardBg,
@@ -274,24 +238,15 @@ class AppTheme {
         labelStyle: textTheme.bodyMedium?.copyWith(color: semantic.inkSecondary),
         border: OutlineInputBorder(
           borderRadius: AppRadii.input,
-          borderSide: BorderSide(
-            color: semantic.borderInput,
-            width: borderWidth,
-          ),
+          borderSide: BorderSide(color: semantic.borderInput, width: borderWidth),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: AppRadii.input,
-          borderSide: BorderSide(
-            color: semantic.borderInput,
-            width: borderWidth,
-          ),
+          borderSide: BorderSide(color: semantic.borderInput, width: borderWidth),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: AppRadii.input,
-          borderSide: BorderSide(
-            color: semantic.focusRing,
-            width: focusBorderWidth,
-          ),
+          borderSide: BorderSide(color: semantic.focusRing, width: focusBorderWidth),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: AppRadii.input,
@@ -319,9 +274,7 @@ class AppTheme {
           }),
           elevation: const WidgetStatePropertyAll(0),
           shape: focusAwareShape(AppRadii.input),
-          textStyle: WidgetStatePropertyAll(
-            textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
-          ),
+          textStyle: WidgetStatePropertyAll(textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700)),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
@@ -331,9 +284,7 @@ class AppTheme {
           foregroundColor: WidgetStatePropertyAll(semantic.inkPrimary),
           elevation: const WidgetStatePropertyAll(0),
           shape: focusAwareShape(AppRadii.input),
-          textStyle: WidgetStatePropertyAll(
-            textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
-          ),
+          textStyle: WidgetStatePropertyAll(textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700)),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -342,9 +293,7 @@ class AppTheme {
           backgroundColor: WidgetStatePropertyAll(semantic.cardBg),
           foregroundColor: WidgetStatePropertyAll(semantic.inkPrimary),
           shape: focusAwareShape(AppRadii.input),
-          textStyle: WidgetStatePropertyAll(
-            textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
-          ),
+          textStyle: WidgetStatePropertyAll(textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700)),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
@@ -355,17 +304,12 @@ class AppTheme {
             if (states.contains(WidgetState.focused)) {
               return RoundedRectangleBorder(
                 borderRadius: AppRadii.input,
-                side: BorderSide(
-                  color: semantic.focusRing,
-                  width: borderWidth,
-                ),
+                side: BorderSide(color: semantic.focusRing, width: borderWidth),
               );
             }
             return RoundedRectangleBorder(borderRadius: AppRadii.input);
           }),
-          textStyle: WidgetStatePropertyAll(
-            textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
-          ),
+          textStyle: WidgetStatePropertyAll(textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700)),
         ),
       ),
       iconButtonTheme: IconButtonThemeData(
@@ -376,10 +320,7 @@ class AppTheme {
             if (states.contains(WidgetState.focused)) {
               return RoundedRectangleBorder(
                 borderRadius: AppRadii.iconBadge,
-                side: BorderSide(
-                  color: semantic.focusRing,
-                  width: borderWidth,
-                ),
+                side: BorderSide(color: semantic.focusRing, width: borderWidth),
               );
             }
             return RoundedRectangleBorder(borderRadius: AppRadii.iconBadge);
@@ -401,9 +342,7 @@ class AppTheme {
         }),
         iconTheme: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
-          return IconThemeData(
-            color: selected ? semantic.inkPrimary : semantic.inkSecondary,
-          );
+          return IconThemeData(color: selected ? semantic.inkPrimary : semantic.inkSecondary);
         }),
       ),
       navigationRailTheme: NavigationRailThemeData(
@@ -414,9 +353,7 @@ class AppTheme {
           fontWeight: FontWeight.w700,
           color: semantic.inkPrimary,
         ),
-        unselectedLabelTextStyle: textTheme.labelMedium?.copyWith(
-          color: semantic.inkSecondary,
-        ),
+        unselectedLabelTextStyle: textTheme.labelMedium?.copyWith(color: semantic.inkSecondary),
         selectedIconTheme: IconThemeData(color: semantic.inkPrimary),
         unselectedIconTheme: IconThemeData(color: semantic.inkSecondary),
       ),
@@ -442,12 +379,8 @@ class AppTheme {
               width: focused ? focusBorderWidth : borderWidth,
             );
           }),
-          shape: WidgetStatePropertyAll(
-            RoundedRectangleBorder(borderRadius: AppRadii.input),
-          ),
-          textStyle: WidgetStatePropertyAll(
-            textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
-          ),
+          shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: AppRadii.input)),
+          textStyle: WidgetStatePropertyAll(textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700)),
         ),
       ),
     );
