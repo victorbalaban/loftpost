@@ -140,9 +140,26 @@ This applies all SQL migrations in `supabase/migrations/`:
 2. `20261212000002_rls_and_views.sql` — RLS escrow on `messages` and `flights_in_progress` view.
 3. `20261212000003_send_pigeon_rpc.sql` — `send_pigeon` geodesic flight RPC.
 4. `20261212000004_push_cron.sql` — `pg_cron` + `pg_net` landing push trigger.
+5. `20261212000005_grant_table_privileges.sql` — Explicit `authenticated` role table grants.
+6. `20261212000006_friends_and_username_uniqueness.sql` — Case-insensitive usernames, mutual friendships, and friends-only visibility.
+7. `20261212000007_profile_customization.sql` — Profile `display_name`, `bio`, and `avatar_id`.
+8. `20261214000008_grant_service_role_push_privileges.sql` — Explicit `service_role` grants on `push_subscriptions` and `messages` for `send-push`.
+
+Run the Flutter app against your `.env` configuration:
+```bash
+fvm flutter run -d chrome --dart-define-from-file=.env
+```
+To test Web Push locally, serve the Edge Function with your VAPID keys (for example in `supabase/.env`):
+```bash
+supabase functions serve send-push --env-file supabase/.env --no-verify-jwt
+```
 
 ### 5. Deploy Backend to Supabase Free Tier (No Credit Card)
-1. Create a free Supabase project and link it (`supabase link --project-ref <ref>`), then push migrations (`supabase db push`).
+1. Create a free Supabase project and link it (`supabase link --project-ref <ref>`), then push all migrations (including `20261212000005` and `20261214000008` so both `authenticated` and `service_role` have the required table grants):
+   ```bash
+   supabase db push
+   ```
+   *(On Supabase CLI v3+, pass `--remote`: `supabase db push --remote`.)*
 2. Set Edge Function secrets:
    ```bash
    supabase secrets set \

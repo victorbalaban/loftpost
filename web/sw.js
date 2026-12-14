@@ -1,6 +1,6 @@
 // Loftpost Custom Service Worker (Offline App Shell + Standard Web Push)
 
-const CACHE_NAME = 'loftpost-shell-v2';
+const CACHE_NAME = 'loftpost-shell-v3';
 
 const APP_SHELL_ASSETS = [
   './',
