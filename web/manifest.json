@@ -6,7 +6,7 @@
   "display": "standalone",
   "background_color": "#FDFBF7",
   "theme_color": "#FDFBF7",
-  "description": "Open-source, end-to-end encrypted pigeon-speed messaging.",
+  "description": "Send private messages that fly across a live map at homing-pigeon speed and arrive when they land.",
   "orientation": "portrait-primary",
   "prefer_related_applications": false,
   "icons": [

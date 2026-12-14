@@ -1,0 +1,25 @@
+# Loftpost
+
+> Send private messages that fly across a live map at homing-pigeon speed and arrive when they land.
+
+Loftpost is a free, open-source messaging web app designed for slow, thoughtful conversation. Instead of instant delivery, every message travels across a live map at realistic homing-pigeon speed (around 80 km/h) and stays sealed until the pigeon lands at your friend's loft.
+
+## How It Works
+
+- **Pigeon-Speed Delivery**: Messages fly between you and your friends based on real-world distance, taking minutes or hours instead of arriving instantly.
+- **Live Map Tracking**: Watch your pigeons cross continents and oceans on an interactive map, with real-time surface wind effects and mid-flight status updates.
+- **Private by Design**: Only you and the person you message can read your notes. Your exact home location is never shared; the app only uses your general neighborhood.
+- **Try Demo Mode**: Anyone can test Loftpost right away without signing up by sending fast 10-second demo flights to Pip in Tokyo.
+- **Installable Web App**: Works in any modern browser and can be added to your iPhone or Android home screen with landing notifications.
+
+## Links
+
+- [Launch Loftpost](https://victorbalaban.com/loftpost/): Open the live web app and try Demo Mode.
+- [GitHub Repository](https://github.com/victorbalaban/loftpost): Source code, self-hosting guide, and documentation.
+
+## Author
+
+- **Name**: Victor Balaban
+- [Personal Website](https://victorbalaban.com/)
+- [GitHub Profile](https://github.com/victorbalaban)
+- [LinkedIn](https://www.linkedin.com/in/victor-balaban/)

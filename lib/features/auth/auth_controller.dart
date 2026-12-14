@@ -132,7 +132,7 @@ class AuthController extends Notifier<AuthVaultState> {
         state = AuthVaultState(
           stage: VaultStage.unauthenticated,
           infoMessage:
-              'Check your email to confirm your account, then sign in to initialize your E2EE vault.',
+              'Check your email to confirm your account, then sign in to set up your private messages.',
         );
         return;
       }

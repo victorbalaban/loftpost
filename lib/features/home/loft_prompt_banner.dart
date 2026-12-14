@@ -37,7 +37,7 @@ class _LoftPromptBannerState extends ConsumerState<LoftPromptBanner> {
       return _ActionPromptBanner(
         icon: Icons.fingerprint,
         message:
-            'Sometimes pigeons get lost — enable Face ID / Touch ID so only you can decrypt your messages.',
+            'Sometimes pigeons get lost. Enable Face ID / Touch ID so only you can read your messages.',
         actionLabel: vault.isBusy ? 'Enabling...' : 'Enable',
         onAction: vault.isBusy
             ? null

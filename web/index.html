@@ -1,12 +1,34 @@
 <!DOCTYPE html>
 <html>
+
 <head>
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <meta name="description" content="Loftpost — Privacy-first E2EE homing-pigeon messaging.">
+  <meta name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="description"
+    content="Send private messages that fly across a live map at homing-pigeon speed and arrive when they land.">
+  <meta name="author" content="Victor Balaban">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://victorbalaban.com/loftpost/">
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Loftpost">
+  <meta property="og:url" content="https://victorbalaban.com/loftpost/">
+  <meta property="og:title" content="Loftpost - Private messages at homing-pigeon speed">
+  <meta property="og:description"
+    content="Send private messages that fly across a live map at homing-pigeon speed and arrive when they land.">
+  <meta property="og:image" content="https://victorbalaban.com/loftpost/icons/Icon-512.png">
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Loftpost - Private messages at homing-pigeon speed">
+  <meta name="twitter:description"
+    content="Send private messages that fly across a live map at homing-pigeon speed and arrive when they land.">
+  <meta name="twitter:image" content="https://victorbalaban.com/loftpost/icons/Icon-512.png">
   <meta name="theme-color" content="#FDFBF7" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1A1917" media="(prefers-color-scheme: dark)">
 
@@ -18,21 +40,50 @@
   <link rel="apple-touch-icon" href="icons/Icon-maskable-192.png">
 
   <!-- Favicon & Manifest -->
-  <link rel="icon" type="image/svg+xml" href="favicon.svg"/>
-  <link rel="alternate icon" type="image/png" href="favicon.png"/>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="alternate icon" type="image/png" href="favicon.png" />
   <link rel="manifest" href="manifest.json">
 
-  <title>Loftpost</title>
+  <title>Loftpost - Private messages at homing-pigeon speed</title>
+
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "name": "Loftpost",
+      "url": "https://victorbalaban.com/loftpost/",
+      "description": "Send private messages that fly across a live map at homing-pigeon speed and arrive when they land.",
+      "applicationCategory": "SocialNetworkingApplication",
+      "operatingSystem": "Web, iOS, Android",
+      "isAccessibleForFree": true,
+      "image": "https://victorbalaban.com/loftpost/icons/Icon-512.png",
+      "sameAs": [
+        "https://github.com/victorbalaban/loftpost"
+      ],
+      "author": {
+        "@type": "Person",
+        "name": "Victor Balaban",
+        "url": "https://victorbalaban.com/",
+        "sameAs": [
+          "https://github.com/victorbalaban",
+          "https://www.linkedin.com/in/victor-balaban/"
+        ]
+      }
+    }
+  </script>
 
   <!-- Sketch Hand-Drawn typography (Shantell Sans + Kalam + Patrick Hand) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&family=Patrick+Hand&family=Shantell+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&family=Patrick+Hand&family=Shantell+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet">
 
   <!-- Self-hosted Uber H3 JS runtime (loaded synchronously before Flutter bootstrap) -->
   <script src="vendor/h3-js.umd.js"></script>
   <style>
-    html, body {
+    html,
+    body {
       margin: 0;
       padding: 0;
       position: fixed;
@@ -46,18 +97,29 @@
     }
 
     @media (prefers-color-scheme: dark) {
-      html, body {
+
+      html,
+      body {
         background-color: #1A1917;
       }
     }
 
-    flutter-view, flt-glass-pane {
+    flutter-view,
+    flt-glass-pane {
       width: 100% !important;
       height: 100% !important;
     }
   </style>
 </head>
+
 <body>
+  <noscript>
+    <main>
+      <h1>Loftpost</h1>
+      <p>Send private messages that fly across a live map at homing-pigeon speed and arrive when they land.</p>
+      <p>Created by <a href="https://victorbalaban.com/">Victor Balaban</a>. Enable JavaScript to launch the app.</p>
+    </main>
+  </noscript>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {
@@ -69,4 +131,5 @@
   </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
+
 </html>

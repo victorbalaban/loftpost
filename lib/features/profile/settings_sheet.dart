@@ -305,7 +305,7 @@ Future<void> _showChangePassphraseDialog(BuildContext context, WidgetRef ref) {
     builder: (dialogContext) => _SecretUpdateDialog(
       title: 'Change Recovery Passphrase',
       subtitle:
-          'Re-wraps your E2EE private key with a new passphrase (at least 8 characters).',
+          'Protects your private messages with a new passphrase (at least 8 characters).',
       fieldLabel: 'New recovery passphrase',
       confirmLabel: 'Confirm recovery passphrase',
       minLength: 8,

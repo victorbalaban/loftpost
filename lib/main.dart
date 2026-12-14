@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/config.dart';
+import 'core/web_back_guard.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart';
 import 'features/auth/auth_controller.dart';
@@ -25,6 +26,12 @@ Future<void> main() async {
   }
 
   runApp(const ProviderScope(child: LoftpostApp()));
+
+  if (kIsWeb) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      initWebBackGuard();
+    });
+  }
 }
 
 class LoftpostApp extends ConsumerWidget {

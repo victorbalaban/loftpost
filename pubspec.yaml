@@ -1,5 +1,5 @@
 name: loftpost
-description: "Loftpost — Open-source, E2EE pigeon-speed messaging PWA."
+description: "Send private messages that fly across a live map at homing-pigeon speed."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -72,6 +72,7 @@ flutter:
   assets:
     - assets/logo.svg
     - assets/logo_compact.svg
+    - assets/github_icon.svg
 
   fonts:
     - family: Shantell Sans

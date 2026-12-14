@@ -97,7 +97,7 @@ class DemoController extends Notifier<DemoState> {
 
   static const List<String> _pipReplies = [
     'Just landed in Tokyo! Your note arrived safely in my loft.',
-    'Got your encrypted letter — the crosswind over the Pacific looked wild!',
+    'Got your letter! The crosswind over the Pacific looked wild!',
     'Feather-light delivery! Try tapping the map to watch the return arc.',
   ];
 
@@ -131,7 +131,7 @@ class DemoController extends Notifier<DemoState> {
     // Seed one landed welcome message encrypted with real X25519 + AES-GCM.
     final welcomeFlightId = 'demo-flight-${++_counter}';
     const welcomeText =
-        'Welcome to Loftpost! Send me any note — in Demo Mode pigeons fly across continents in 10 seconds.';
+        'Welcome to Loftpost! Send me any note. In Demo Mode, pigeons fly across continents in 10 seconds.';
     final encryptedWelcome = await e2ee.encryptMessage(
       plaintext: welcomeText,
       myKeyPair: pipId.keyPair,
