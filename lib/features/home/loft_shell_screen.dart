@@ -10,6 +10,7 @@ import '../auth/auth_controller.dart';
 import '../chat/e2ee_chat_view.dart';
 import '../flights/flight_map_view.dart';
 import '../flights/loft_controller.dart';
+import 'loft_prompt_banner.dart';
 import '../profile/profile_view.dart';
 import '../profile/settings_sheet.dart';
 
@@ -68,6 +69,7 @@ class _LoftShellScreenState extends ConsumerState<LoftShellScreen> {
       body: Column(
         children: [
           const IosInstallBanner(),
+          const LoftPromptBanner(),
           Expanded(
             child: IndexedStack(
               index: _tabIndex,

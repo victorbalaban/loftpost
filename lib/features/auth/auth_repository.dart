@@ -34,6 +34,22 @@ class AuthRepository {
 
   Future<void> signOut() => _client.auth.signOut();
 
+  Future<void> updatePassword(String newPassword) async {
+    await _client.auth.updateUser(UserAttributes(password: newPassword));
+  }
+
+  Future<void> deleteAccount() async {
+    final response = await _client.functions.invoke('delete-account');
+    if (response.status < 200 || response.status >= 300) {
+      final data = response.data;
+      final message = (data is Map && data['error'] is String)
+          ? data['error'] as String
+          : 'Account deletion failed (HTTP ${response.status}).';
+      throw StateError(message);
+    }
+    await _client.auth.signOut();
+  }
+
   static const _profileColumns =
       'id, username, public_key, h3_cell, display_name, bio, avatar_id';
 
@@ -105,5 +121,24 @@ class AuthRepository {
       'salt': backup.saltBase64,
       'wrapped_private_key': backup.wrappedPrivateKeyBase64,
     });
+  }
+
+  Future<void> replacePassphraseBackup({
+    required String userId,
+    required WrappedKeyBackup backup,
+  }) async {
+    final updated = await _client
+        .from('key_backups')
+        .update({
+          'salt': backup.saltBase64,
+          'wrapped_private_key': backup.wrappedPrivateKeyBase64,
+        })
+        .eq('user_id', userId)
+        .eq('unlock_type', 'passphrase')
+        .select('id');
+
+    if (updated.isEmpty) {
+      await insertBackup(userId: userId, backup: backup);
+    }
   }
 }

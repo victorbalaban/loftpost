@@ -1,17 +1,17 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/config.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/theme_controller.dart';
-import '../../geo/h3_location_service.dart';
 import '../../push/push_controller.dart';
 import '../../push/web_push_client.dart';
 import '../auth/auth_controller.dart';
-import '../demo/demo_controller.dart';
-import '../flights/loft_controller.dart';
 
-/// Opens the Settings modal sheet for Vault, Location, Push, Demo & Sign Out.
+/// Current app version displayed in Settings -> About.
+const String kAppVersion = '1.0.0';
+
+/// Opens the Settings modal sheet from the Profile page topbar.
 Future<void> showSettingsSheet(BuildContext context) {
   return showModalBottomSheet<void>(
     context: context,
@@ -29,8 +29,6 @@ class SettingsSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final vault = ref.watch(authControllerProvider);
     final authCtrl = ref.read(authControllerProvider.notifier);
-    final loft = ref.watch(loftControllerProvider);
-    final loftCtrl = ref.read(loftControllerProvider.notifier);
     final push = ref.watch(pushControllerProvider);
     final pushCtrl = ref.read(pushControllerProvider.notifier);
     final themeMode = ref.watch(themeModeProvider);
@@ -71,7 +69,56 @@ class SettingsSheet extends ConsumerWidget {
               ),
             ],
             const SizedBox(height: 20),
-            _SectionLabel(title: 'Vault & Security', icon: Icons.shield_outlined),
+
+            // 1. Account
+            _SectionLabel(title: 'Account', icon: Icons.person_outline),
+            const SizedBox(height: 8),
+            if (vault.email != null || vault.profile != null) ...[
+              Text(
+                [
+                  if (vault.profile != null) '@${vault.profile!.username}',
+                  if (vault.email != null) vault.email!,
+                ].join(' · '),
+                style: AppTypography.secondaryBodySmall(context),
+              ),
+              const SizedBox(height: 10),
+            ],
+            OutlinedButton.icon(
+              onPressed: vault.isBusy
+                  ? null
+                  : () => _showChangePasswordDialog(context, ref),
+              icon: const Icon(Icons.key_outlined),
+              label: const Text('Change Password'),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () {
+                Navigator.of(context).pop();
+                authCtrl.signOut();
+              },
+              icon: const Icon(Icons.logout),
+              label: const Text('Sign Out'),
+            ),
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                style: TextButton.styleFrom(foregroundColor: scheme.error),
+                onPressed: vault.isBusy
+                    ? null
+                    : () => _showDeleteAccountDialog(context, ref),
+                icon: const Icon(Icons.delete_forever_outlined),
+                label: const Text('Delete Account'),
+              ),
+            ),
+
+            const Divider(height: 32),
+
+            // 2. Vault & Security
+            _SectionLabel(
+              title: 'Vault & Security',
+              icon: Icons.shield_outlined,
+            ),
             const SizedBox(height: 10),
             Wrap(
               spacing: 8,
@@ -95,8 +142,16 @@ class SettingsSheet extends ConsumerWidget {
                 ),
               ],
             ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: (vault.isBusy || vault.identity == null)
+                  ? null
+                  : () => _showChangePassphraseDialog(context, ref),
+              icon: const Icon(Icons.password_outlined),
+              label: const Text('Change Recovery Passphrase'),
+            ),
             if (!vault.hasPasskeyPrf) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               FilledButton.icon(
                 onPressed: (!webAuthnSupported || vault.isBusy)
                     ? null
@@ -118,38 +173,10 @@ class SettingsSheet extends ConsumerWidget {
               icon: const Icon(Icons.lock_outline),
               label: const Text('Lock Messages'),
             ),
+
             const Divider(height: 32),
-            _SectionLabel(
-              title: 'Neighborhood & Location',
-              icon: Icons.location_on_outlined,
-            ),
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              onPressed: loft.isSyncingLocation
-                  ? null
-                  : loftCtrl.syncForegroundLocation,
-              icon: const Icon(Icons.my_location),
-              label: Text(
-                loft.myLocation != null
-                    ? 'Update My Neighborhood'
-                    : 'Set My Neighborhood',
-              ),
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final city in kFallbackCityPresets)
-                  ActionChip(
-                    label: Text(city.name),
-                    onPressed: loft.isSyncingLocation
-                        ? null
-                        : () => loftCtrl.applyCityPreset(city),
-                  ),
-              ],
-            ),
-            const Divider(height: 32),
+
+            // 3. Notifications
             _SectionLabel(
               title: 'Notifications',
               icon: push.isAlertsEnabled
@@ -205,7 +232,10 @@ class SettingsSheet extends ConsumerWidget {
                               : 'Add to Home Screen for iOS alerts',
                 ),
               ),
+
             const Divider(height: 32),
+
+            // 4. Appearance
             _SectionLabel(
               title: 'Appearance',
               icon: Icons.contrast_outlined,
@@ -235,30 +265,286 @@ class SettingsSheet extends ConsumerWidget {
                 themeCtrl.setThemeMode(selection.first);
               },
             ),
+
             const Divider(height: 32),
-            _SectionLabel(title: 'Session', icon: Icons.tune_outlined),
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              onPressed: () {
-                Navigator.of(context).pop();
-                ref.read(demoControllerProvider.notifier).enterDemoMode();
-              },
-              icon: const Icon(Icons.play_arrow_rounded),
-              label: const Text('Open Demo Mode'),
-            ),
-            const SizedBox(height: 10),
-            TextButton.icon(
-              style: TextButton.styleFrom(foregroundColor: scheme.error),
-              onPressed: () {
-                Navigator.of(context).pop();
-                authCtrl.signOut();
-              },
-              icon: const Icon(Icons.logout),
-              label: const Text('Sign Out'),
+
+            // 5. About
+            _SectionLabel(title: 'About', icon: Icons.info_outline),
+            const SizedBox(height: 8),
+            Text(
+              'Loftpost v$kAppVersion',
+              style: AppTypography.secondaryBodySmall(context),
             ),
           ],
         );
       },
+    );
+  }
+}
+
+Future<void> _showChangePasswordDialog(BuildContext context, WidgetRef ref) {
+  return showDialog<void>(
+    context: context,
+    builder: (dialogContext) => _SecretUpdateDialog(
+      title: 'Change Password',
+      subtitle: 'Enter a new account password (at least 8 characters).',
+      fieldLabel: 'New password',
+      confirmLabel: 'Confirm password',
+      minLength: 8,
+      tooShortError: 'Password must be at least 8 characters.',
+      mismatchError: 'Passwords do not match.',
+      submitLabel: 'Update Password',
+      onSubmit: (value) =>
+          ref.read(authControllerProvider.notifier).updatePassword(value),
+    ),
+  );
+}
+
+Future<void> _showChangePassphraseDialog(BuildContext context, WidgetRef ref) {
+  return showDialog<void>(
+    context: context,
+    builder: (dialogContext) => _SecretUpdateDialog(
+      title: 'Change Recovery Passphrase',
+      subtitle:
+          'Re-wraps your E2EE private key with a new passphrase (at least 8 characters).',
+      fieldLabel: 'New recovery passphrase',
+      confirmLabel: 'Confirm recovery passphrase',
+      minLength: 8,
+      tooShortError: 'Recovery passphrase must be at least 8 characters.',
+      mismatchError: 'Recovery passphrases do not match.',
+      submitLabel: 'Update Passphrase',
+      onSubmit: (value) => ref
+          .read(authControllerProvider.notifier)
+          .changeRecoveryPassphrase(newPassphrase: value),
+    ),
+  );
+}
+
+Future<void> _showDeleteAccountDialog(
+  BuildContext sheetContext,
+  WidgetRef ref,
+) {
+  return showDialog<void>(
+    context: sheetContext,
+    builder: (_) => _DeleteAccountDialog(
+      onDeleted: () {
+        if (sheetContext.mounted) {
+          Navigator.of(sheetContext).pop();
+        }
+      },
+    ),
+  );
+}
+
+class _SecretUpdateDialog extends StatefulWidget {
+  const _SecretUpdateDialog({
+    required this.title,
+    required this.subtitle,
+    required this.fieldLabel,
+    required this.confirmLabel,
+    required this.minLength,
+    required this.tooShortError,
+    required this.mismatchError,
+    required this.submitLabel,
+    required this.onSubmit,
+  });
+
+  final String title;
+  final String subtitle;
+  final String fieldLabel;
+  final String confirmLabel;
+  final int minLength;
+  final String tooShortError;
+  final String mismatchError;
+  final String submitLabel;
+  final Future<String?> Function(String value) onSubmit;
+
+  @override
+  State<_SecretUpdateDialog> createState() => _SecretUpdateDialogState();
+}
+
+class _SecretUpdateDialogState extends State<_SecretUpdateDialog> {
+  final _firstCtrl = TextEditingController();
+  final _confirmCtrl = TextEditingController();
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _firstCtrl.dispose();
+    _confirmCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final value = _firstCtrl.text;
+    final confirm = _confirmCtrl.text;
+    if (value.length < widget.minLength) {
+      setState(() => _error = widget.tooShortError);
+      return;
+    }
+    if (value != confirm) {
+      setState(() => _error = widget.mismatchError);
+      return;
+    }
+
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+
+    final err = await widget.onSubmit(value);
+    if (!mounted) return;
+    if (err != null) {
+      setState(() {
+        _saving = false;
+        _error = err;
+      });
+      return;
+    }
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return AlertDialog(
+      title: Text(widget.title),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              widget.subtitle,
+              style: AppTypography.secondaryBodySmall(context),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _firstCtrl,
+              obscureText: true,
+              enabled: !_saving,
+              textInputAction: TextInputAction.next,
+              decoration: InputDecoration(labelText: widget.fieldLabel),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _confirmCtrl,
+              obscureText: true,
+              enabled: !_saving,
+              onSubmitted: (_) => _submit(),
+              decoration: InputDecoration(labelText: widget.confirmLabel),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Text(_error!, style: AppTypography.errorSmall(scheme)),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _saving ? null : _submit,
+          child: Text(_saving ? 'Saving...' : widget.submitLabel),
+        ),
+      ],
+    );
+  }
+}
+
+class _DeleteAccountDialog extends ConsumerStatefulWidget {
+  const _DeleteAccountDialog({required this.onDeleted});
+
+  final VoidCallback onDeleted;
+
+  @override
+  ConsumerState<_DeleteAccountDialog> createState() =>
+      _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends ConsumerState<_DeleteAccountDialog> {
+  final _confirmCtrl = TextEditingController();
+  bool _deleting = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _confirmCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _delete() async {
+    if (_confirmCtrl.text.trim() != 'DELETE') {
+      setState(() => _error = 'Type DELETE to confirm permanent deletion.');
+      return;
+    }
+
+    setState(() {
+      _deleting = true;
+      _error = null;
+    });
+
+    final err = await ref.read(authControllerProvider.notifier).deleteAccount();
+    if (!mounted) return;
+    if (err != null) {
+      setState(() {
+        _deleting = false;
+        _error = err;
+      });
+      return;
+    }
+    Navigator.of(context).pop();
+    widget.onDeleted();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return AlertDialog(
+      title: const Text('Delete Account'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'This permanently deletes your account, profile, friends, key backups, and all messages. This action cannot be undone.',
+              style: AppTypography.secondaryBodySmall(context),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _confirmCtrl,
+              enabled: !_deleting,
+              decoration: const InputDecoration(
+                labelText: 'Type DELETE to confirm',
+                hintText: 'DELETE',
+              ),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Text(_error!, style: AppTypography.errorSmall(scheme)),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _deleting ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: scheme.error,
+            foregroundColor: scheme.onError,
+          ),
+          onPressed: _deleting ? null : _delete,
+          child: Text(_deleting ? 'Deleting...' : 'Delete Permanently'),
+        ),
+      ],
     );
   }
 }

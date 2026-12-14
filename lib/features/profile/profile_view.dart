@@ -8,7 +8,6 @@ import '../flights/loft_controller.dart';
 import '../friends/friends_sheet.dart';
 import 'edit_profile_sheet.dart';
 import 'profile_avatars.dart';
-import 'settings_sheet.dart';
 
 /// Redesigned social + gamified Profile tab.
 class ProfileView extends ConsumerWidget {
@@ -131,34 +130,25 @@ class ProfileView extends ConsumerWidget {
                             label: Text(
                               loft.myLocation != null
                                   ? 'Neighborhood set'
-                                  : 'Set neighborhood',
+                                  : 'Set neighborhood on map',
                             ),
-                            onPressed: () => showSettingsSheet(context),
+                            onPressed: onNavigateToMap,
                           ),
                         ],
                       ),
                       const SizedBox(height: 14),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: profile == null
-                                  ? null
-                                  : () => showEditProfileSheet(
-                                        context,
-                                        profile: profile,
-                                      ),
-                              icon: const Icon(Icons.edit_outlined, size: 18),
-                              label: const Text('Edit Profile'),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          IconButton.outlined(
-                            tooltip: 'Settings',
-                            onPressed: () => showSettingsSheet(context),
-                            icon: const Icon(Icons.settings_outlined),
-                          ),
-                        ],
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: profile == null
+                              ? null
+                              : () => showEditProfileSheet(
+                                    context,
+                                    profile: profile,
+                                  ),
+                          icon: const Icon(Icons.edit_outlined, size: 18),
+                          label: const Text('Edit Profile'),
+                        ),
                       ),
                     ],
                   ),

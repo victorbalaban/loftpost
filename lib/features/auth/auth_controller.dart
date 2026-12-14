@@ -496,6 +496,78 @@ class AuthController extends Notifier<AuthVaultState> {
     );
   }
 
+  Future<String?> updatePassword(String newPassword) async {
+    final repo = ref.read(authRepositoryProvider);
+    if (repo == null || state.userId == null) {
+      return 'You must be signed in to update your password.';
+    }
+    try {
+      await repo.updatePassword(newPassword);
+      state = state.copyWith(
+        clearError: true,
+        infoMessage: 'Password updated.',
+      );
+      return null;
+    } on AuthException catch (e) {
+      return e.message;
+    } catch (e) {
+      return 'Could not update password: $e';
+    }
+  }
+
+  Future<String?> changeRecoveryPassphrase({
+    required String newPassphrase,
+  }) async {
+    final repo = ref.read(authRepositoryProvider);
+    final userId = state.userId;
+    final identity = state.identity;
+    if (repo == null || userId == null || identity == null) {
+      return 'Unlock your messages first to change your recovery passphrase.';
+    }
+    try {
+      final wrapper = ref.read(passphraseKeyWrapperProvider);
+      final backup = await wrapper.wrapPrivateKey(
+        privateKeyBytes: identity.privateKeyBytes,
+        passphrase: newPassphrase,
+      );
+      await repo.replacePassphraseBackup(userId: userId, backup: backup);
+      final backups = await repo.fetchBackups(userId);
+      state = state.copyWith(
+        backups: backups,
+        clearError: true,
+        infoMessage: 'Recovery passphrase updated.',
+      );
+      return null;
+    } on PostgrestException catch (e) {
+      return e.message;
+    } catch (e) {
+      return 'Could not update recovery passphrase: $e';
+    }
+  }
+
+  Future<String?> deleteAccount() async {
+    final repo = ref.read(authRepositoryProvider);
+    if (repo == null || state.userId == null) {
+      return 'You must be signed in to delete your account.';
+    }
+    try {
+      await repo.deleteAccount();
+      state = const AuthVaultState(
+        stage: VaultStage.unauthenticated,
+        infoMessage: 'Your account has been permanently deleted.',
+      );
+      return null;
+    } on FunctionException catch (e) {
+      final details = e.details;
+      if (details is Map && details['error'] is String) {
+        return details['error'] as String;
+      }
+      return e.reasonPhrase ?? 'Account deletion failed.';
+    } catch (e) {
+      return 'Could not delete account: $e';
+    }
+  }
+
   Future<void> signOut() async {
     final repo = ref.read(authRepositoryProvider);
     await repo?.signOut();

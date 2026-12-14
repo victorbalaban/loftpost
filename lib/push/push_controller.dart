@@ -67,6 +67,7 @@ class PushAlertsState {
     this.subscriptionCount = 0,
     this.isBusy = false,
     this.bannerDismissed = false,
+    this.permissionPromptDismissed = false,
     this.statusMessage,
     this.errorMessage,
   });
@@ -75,6 +76,7 @@ class PushAlertsState {
   final int subscriptionCount;
   final bool isBusy;
   final bool bannerDismissed;
+  final bool permissionPromptDismissed;
   final String? statusMessage;
   final String? errorMessage;
 
@@ -84,11 +86,19 @@ class PushAlertsState {
   bool get showIosInstallBanner =>
       env.isIosSafariNonStandalone && !bannerDismissed;
 
+  bool get showPermissionPrompt =>
+      AppConfig.isPushConfigured &&
+      env.isPushSupported &&
+      !isAlertsEnabled &&
+      env.permission == PushPermissionState.promptNeeded &&
+      !permissionPromptDismissed;
+
   PushAlertsState copyWith({
     PushEnvStatus? env,
     int? subscriptionCount,
     bool? isBusy,
     bool? bannerDismissed,
+    bool? permissionPromptDismissed,
     String? statusMessage,
     bool clearStatus = false,
     String? errorMessage,
@@ -99,6 +109,8 @@ class PushAlertsState {
       subscriptionCount: subscriptionCount ?? this.subscriptionCount,
       isBusy: isBusy ?? this.isBusy,
       bannerDismissed: bannerDismissed ?? this.bannerDismissed,
+      permissionPromptDismissed:
+          permissionPromptDismissed ?? this.permissionPromptDismissed,
       statusMessage: clearStatus ? null : (statusMessage ?? this.statusMessage),
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
@@ -135,6 +147,10 @@ class PushController extends Notifier<PushAlertsState> {
 
   void dismissIosBanner() {
     state = state.copyWith(bannerDismissed: true);
+  }
+
+  void dismissPermissionPrompt() {
+    state = state.copyWith(permissionPromptDismissed: true);
   }
 
   Future<void> enablePigeonAlerts() async {
