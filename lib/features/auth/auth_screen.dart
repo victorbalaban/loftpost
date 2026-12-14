@@ -101,9 +101,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                       children: [
                                         Text(
                                           'Loftpost',
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .headlineSmall,
+                                          style: AppTypography.appTitle(
+                                            Theme.of(context)
+                                                .textTheme
+                                                .headlineSmall,
+                                          ),
                                         ),
                                         Text(
                                           'Private messages that travel at pigeon speed',

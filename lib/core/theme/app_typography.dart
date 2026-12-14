@@ -6,6 +6,7 @@ import 'app_colors.dart';
 class AppTypography {
   const AppTypography._();
 
+  static const String titleFontFamily = 'Shantell Sans';
   static const String headingFontFamily = 'Kalam';
   static const String bodyFontFamily = 'Patrick Hand';
   static const List<String> fontFallback = [
@@ -13,6 +14,14 @@ class AppTypography {
     'Comic Sans MS',
     'sans-serif',
   ];
+
+  /// Applies [titleFontFamily] (weight 500) to a base text style for the "Loftpost" brand title.
+  static TextStyle appTitle([TextStyle? base]) => (base ?? const TextStyle())
+      .copyWith(
+        fontFamily: titleFontFamily,
+        fontFamilyFallback: fontFallback,
+        fontWeight: FontWeight.w500,
+      );
 
   /// Builds the Material 3 [TextTheme] pairing Kalam (headings) and Patrick Hand (body).
   static TextTheme textTheme(
