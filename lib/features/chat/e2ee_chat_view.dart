@@ -466,7 +466,7 @@ class _ConversationListPane extends StatelessWidget {
                     )
                   : ListView.separated(
                       itemCount: conversations.length,
-                      separatorBuilder: (_, __) => Divider(
+                      separatorBuilder: (_, _) => Divider(
                         height: 1,
                         indent: 72,
                         color: AppColors.of(context).borderDivider,

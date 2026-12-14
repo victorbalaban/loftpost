@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -89,38 +91,51 @@ class _LoftShellScreenState extends ConsumerState<LoftShellScreen> {
             ),
           ),
         ),
-        child: NavigationBar(
-          selectedIndex: _tabIndex,
-          onDestinationSelected: (idx) => setState(() => _tabIndex = idx),
-        destinations: [
-          NavigationDestination(
-            icon: Badge(
-              isLabelVisible: activeCount > 0,
-              label: Text('$activeCount'),
-              child: const Icon(Icons.map_outlined),
-            ),
-            selectedIcon: const Icon(Icons.map),
-            label: 'Map',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.chat_bubble_outline),
-            selectedIcon: Icon(Icons.chat_bubble),
-            label: 'Messages',
-          ),
-          NavigationDestination(
-            icon: Badge(
-              isLabelVisible: incomingRequestsCount > 0,
-              label: Text('$incomingRequestsCount'),
-              child: const Icon(Icons.person_outline),
-            ),
-            selectedIcon: Badge(
-              isLabelVisible: incomingRequestsCount > 0,
-              label: Text('$incomingRequestsCount'),
-              child: const Icon(Icons.person),
-            ),
-            label: 'Profile',
-          ),
-        ],
+        child: Builder(
+          builder: (context) {
+            final mq = MediaQuery.of(context);
+            return MediaQuery(
+              data: mq.copyWith(
+                padding: mq.padding.copyWith(
+                  bottom: math.min(mq.padding.bottom, 8.0),
+                ),
+              ),
+              child: NavigationBar(
+                selectedIndex: _tabIndex,
+                onDestinationSelected: (idx) =>
+                    setState(() => _tabIndex = idx),
+                destinations: [
+                  NavigationDestination(
+                    icon: Badge(
+                      isLabelVisible: activeCount > 0,
+                      label: Text('$activeCount'),
+                      child: const Icon(Icons.map_outlined),
+                    ),
+                    selectedIcon: const Icon(Icons.map),
+                    label: 'Map',
+                  ),
+                  const NavigationDestination(
+                    icon: Icon(Icons.chat_bubble_outline),
+                    selectedIcon: Icon(Icons.chat_bubble),
+                    label: 'Messages',
+                  ),
+                  NavigationDestination(
+                    icon: Badge(
+                      isLabelVisible: incomingRequestsCount > 0,
+                      label: Text('$incomingRequestsCount'),
+                      child: const Icon(Icons.person_outline),
+                    ),
+                    selectedIcon: Badge(
+                      isLabelVisible: incomingRequestsCount > 0,
+                      label: Text('$incomingRequestsCount'),
+                      child: const Icon(Icons.person),
+                    ),
+                    label: 'Profile',
+                  ),
+                ],
+              ),
+            );
+          },
         ),
       ),
     );

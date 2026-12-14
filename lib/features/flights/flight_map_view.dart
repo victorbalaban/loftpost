@@ -77,7 +77,11 @@ class FlightMapCanvas extends StatefulWidget {
 }
 
 class _FlightMapCanvasState extends State<FlightMapCanvas> {
+  static const double _hexagonZoom = 15.0;
+  static const double _worldFallbackZoom = 3.0;
+
   final MapController _mapController = MapController();
+  bool _mapReady = false;
 
   @override
   void dispose() {
@@ -86,13 +90,73 @@ class _FlightMapCanvasState extends State<FlightMapCanvas> {
   }
 
   @override
+  void didUpdateWidget(covariant FlightMapCanvas oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final oldActive = _activeFlightsFor(oldWidget.flights, oldWidget.nowUtc);
+    final newActive = _activeFlightsFor(widget.flights, widget.nowUtc);
+    final activeFlightsChanged =
+        _flightSignature(oldActive) != _flightSignature(newActive);
+    final locationJustLoaded =
+        oldWidget.myLocation == null && widget.myLocation != null;
+
+    if (activeFlightsChanged || locationJustLoaded) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_mapReady) return;
+        if (newActive.isNotEmpty) {
+          _fitActiveFlights(newActive);
+        } else if (widget.myLocation != null) {
+          _mapController.move(widget.myLocation!.center, _hexagonZoom);
+        }
+      });
+    }
+  }
+
+  List<FlightRecord> _activeFlightsFor(
+    List<FlightRecord> flights,
+    DateTime nowUtc,
+  ) =>
+      flights.where((f) => !f.isLandedAt(nowUtc)).toList(growable: false);
+
+  String _flightSignature(List<FlightRecord> flights) =>
+      flights.map((f) => f.id).join(',');
+
+  CameraFit? _buildFlightsCameraFit(List<FlightRecord> activeFlights) {
+    if (activeFlights.isEmpty) return null;
+
+    final points = <LatLng>[
+      if (widget.myLocation != null) widget.myLocation!.center,
+      for (final flight in activeFlights)
+        ...GreatCircle.buildArc(
+          flight.origin,
+          flight.destination,
+          segments: 12,
+        ),
+    ];
+    if (points.isEmpty) return null;
+
+    return CameraFit.bounds(
+      bounds: LatLngBounds.fromPoints(points),
+      padding: const EdgeInsets.fromLTRB(48, 96, 48, 180),
+      maxZoom: _hexagonZoom,
+    );
+  }
+
+  void _fitActiveFlights([List<FlightRecord>? precomputed]) {
+    final activeFlights =
+        precomputed ?? _activeFlightsFor(widget.flights, widget.nowUtc);
+    final fit = _buildFlightsCameraFit(activeFlights);
+    if (fit != null) {
+      _mapController.fitCamera(fit);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final center =
         widget.myLocation?.center ?? const LatLng(48.8566, 2.3522);
-    final activeFlights = widget.flights
-        .where((f) => !f.isLandedAt(widget.nowUtc))
-        .toList(growable: false);
+    final activeFlights = _activeFlightsFor(widget.flights, widget.nowUtc);
+    final initialFit = _buildFlightsCameraFit(activeFlights);
 
     return Stack(
       children: [
@@ -100,9 +164,12 @@ class _FlightMapCanvasState extends State<FlightMapCanvas> {
           mapController: _mapController,
           options: MapOptions(
             initialCenter: center,
-            initialZoom: widget.myLocation != null ? 4.5 : 3.0,
+            initialZoom:
+                widget.myLocation != null ? _hexagonZoom : _worldFallbackZoom,
+            initialCameraFit: initialFit,
             minZoom: 2.0,
             maxZoom: 17.0,
+            onMapReady: () => _mapReady = true,
           ),
           children: [
             TileLayer(
@@ -111,7 +178,7 @@ class _FlightMapCanvasState extends State<FlightMapCanvas> {
               maxNativeZoom: 19,
             ),
             if (widget.myLocation != null &&
-                widget.myLocation!.boundary.isNotEmpty)
+                widget.myLocation!.boundary.length >= 3)
               PolygonLayer(
                 polygons: [
                   Polygon(
@@ -122,22 +189,24 @@ class _FlightMapCanvasState extends State<FlightMapCanvas> {
                   ),
                 ],
               ),
-            PolylineLayer(
-              polylines: [
-                for (final flight in widget.flights)
-                  Polyline(
-                    points: GreatCircle.buildArc(
-                      flight.origin,
-                      flight.destination,
-                      segments: 40,
+            if (widget.flights.isNotEmpty)
+              PolylineLayer(
+                polylines: [
+                  for (final flight in widget.flights)
+                    Polyline(
+                      points: GreatCircle.buildArc(
+                        flight.origin,
+                        flight.destination,
+                        segments: 40,
+                      ),
+                      color: flight.isLandedAt(widget.nowUtc)
+                          ? scheme.secondary.withValues(alpha: 0.28)
+                          : scheme.primary.withValues(alpha: 0.88),
+                      strokeWidth:
+                          flight.isLandedAt(widget.nowUtc) ? 1.5 : 3.0,
                     ),
-                    color: flight.isLandedAt(widget.nowUtc)
-                        ? scheme.secondary.withValues(alpha: 0.28)
-                        : scheme.primary.withValues(alpha: 0.88),
-                    strokeWidth: flight.isLandedAt(widget.nowUtc) ? 1.5 : 3.0,
-                  ),
-              ],
-            ),
+                ],
+              ),
             MarkerLayer(
               markers: [
                 if (widget.myLocation != null)
@@ -216,14 +285,26 @@ class _FlightMapCanvasState extends State<FlightMapCanvas> {
                 ? null
                 : () async {
                     final snapped = await widget.onSyncGps!();
-                    if (snapped != null && mounted) {
-                      _mapController.move(snapped.center, 11.0);
+                    if (snapped != null && mounted && _mapReady) {
+                      if (_activeFlightsFor(widget.flights, widget.nowUtc)
+                          .isEmpty) {
+                        _mapController.move(snapped.center, _hexagonZoom);
+                      } else {
+                        _fitActiveFlights();
+                      }
                     }
                   },
             onSelectCity: (preset) async {
               await widget.onSelectCity(preset);
-              if (!mounted) return;
-              _mapController.move(LatLng(preset.lat, preset.lng), 6.0);
+              if (!mounted || !_mapReady) return;
+              if (_activeFlightsFor(widget.flights, widget.nowUtc).isEmpty) {
+                _mapController.move(
+                  LatLng(preset.lat, preset.lng),
+                  _hexagonZoom,
+                );
+              } else {
+                _fitActiveFlights();
+              }
             },
           ),
         ),
@@ -394,7 +475,7 @@ class _ActiveFlightsDeck extends StatelessWidget {
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: flights.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 10),
+        separatorBuilder: (_, _) => const SizedBox(width: 10),
         itemBuilder: (context, index) {
           final flight = flights[index];
           final isOutgoing = flight.senderId == myUserId;

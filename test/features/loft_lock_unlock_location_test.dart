@@ -144,7 +144,7 @@ void main() {
     addTearDown(container.dispose);
 
     // Trigger initial build and keep provider active across lock/unlock
-    container.listen(loftControllerProvider, (_, __) {});
+    container.listen(loftControllerProvider, (_, _) {});
     await Future<void>.delayed(const Duration(milliseconds: 20));
 
     // Set location via city preset
@@ -203,7 +203,7 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    container.listen(loftControllerProvider, (_, __) {});
+    container.listen(loftControllerProvider, (_, _) {});
     fakeAuth.unlock(identity);
     await Future<void>.delayed(const Duration(milliseconds: 30));
 

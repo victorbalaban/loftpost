@@ -31,8 +31,19 @@
 
   <!-- Self-hosted Uber H3 JS runtime (loaded synchronously before Flutter bootstrap) -->
   <script src="vendor/h3-js.umd.js"></script>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: #FDFBF7;
+    }
+  </style>
 </head>
-<body style="margin: 0; background-color: #FDFBF7;">
+<body>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {
