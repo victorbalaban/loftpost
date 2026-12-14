@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-/// Renders the Loftpost SVG logo from `assets/logo.svg`.
+/// Renders the compact Loftpost SVG logo from `assets/logo_compact.svg`.
 class LoftpostLogo extends StatelessWidget {
   const LoftpostLogo({super.key, this.size = 28});
 
@@ -10,7 +10,7 @@ class LoftpostLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SvgPicture.asset(
-      'assets/logo.svg',
+      'assets/logo_compact.svg',
       width: size,
       height: size,
       semanticsLabel: 'Loftpost logo',

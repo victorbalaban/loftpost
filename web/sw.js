@@ -1,6 +1,6 @@
 // Loftpost Custom Service Worker (Offline App Shell + Standard Web Push)
 
-const CACHE_NAME = 'loftpost-shell-v1';
+const CACHE_NAME = 'loftpost-shell-v2';
 
 const APP_SHELL_ASSETS = [
   './',
@@ -12,6 +12,7 @@ const APP_SHELL_ASSETS = [
   './flutter_bootstrap.js',
   './icons/Icon-192.png',
   './icons/Icon-512.png',
+  './icons/Icon-maskable-192.png',
 ];
 
 self.addEventListener('install', (event) => {
