@@ -1,3 +1,4 @@
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -14,9 +15,14 @@ import '../friends/friends_sheet.dart';
 const double _kDesktopBreakpoint = 720;
 
 class E2eeChatView extends ConsumerStatefulWidget {
-  const E2eeChatView({super.key, this.isActive = true});
+  const E2eeChatView({
+    super.key,
+    this.isActive = true,
+    this.routePeerId,
+  });
 
   final bool isActive;
+  final String? routePeerId;
 
   @override
   ConsumerState<E2eeChatView> createState() => _E2eeChatViewState();
@@ -82,7 +88,12 @@ class _E2eeChatViewState extends ConsumerState<E2eeChatView> {
 
   void _openChat(PeerProfile peer) {
     ref.read(loftControllerProvider.notifier).selectPeer(peer.id);
-    setState(() => _mobileThreadOpen = true);
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      router.go('/messages/${peer.id}');
+    } else {
+      setState(() => _mobileThreadOpen = true);
+    }
     _scrollToBottom();
   }
 
@@ -158,7 +169,12 @@ class _E2eeChatViewState extends ConsumerState<E2eeChatView> {
     final myUserId = ref.watch(authControllerProvider).userId;
     final incomingCount =
         myUserId == null ? 0 : loft.incomingRequests(myUserId).length;
-    final selectedPeer = loft.selectedPeer;
+    final selectedPeer = widget.routePeerId != null
+        ? (loft.contacts
+                .where((c) => c.id == widget.routePeerId)
+                .firstOrNull ??
+            loft.selectedPeer)
+        : loft.selectedPeer;
 
     if (loft.isLoading && loft.contacts.isEmpty) {
       return const Center(child: CircularProgressIndicator());
@@ -229,11 +245,14 @@ class _E2eeChatViewState extends ConsumerState<E2eeChatView> {
         }
 
         // Mobile drill-down: Inbox -> Chat Thread
-        if (_mobileThreadOpen && selectedPeer != null) {
+        final router = GoRouter.maybeOf(context);
+        final isThreadOpen =
+            router != null ? widget.routePeerId != null : _mobileThreadOpen;
+        if (isThreadOpen && selectedPeer != null) {
           return PopScope(
-            canPop: !widget.isActive,
+            canPop: router != null || !widget.isActive,
             onPopInvokedWithResult: (didPop, _) {
-              if (!didPop && mounted) {
+              if (!didPop && router == null && mounted) {
                 setState(() => _mobileThreadOpen = false);
               }
             },
@@ -245,7 +264,17 @@ class _E2eeChatViewState extends ConsumerState<E2eeChatView> {
               msgController: _msgCtrl,
               msgFocusNode: _msgFocusNode,
               scrollController: _scrollCtrl,
-              onBack: () => setState(() => _mobileThreadOpen = false),
+              onBack: () {
+                if (router != null) {
+                  if (router.canPop()) {
+                    router.pop();
+                  } else {
+                    router.go('/messages');
+                  }
+                } else {
+                  setState(() => _mobileThreadOpen = false);
+                }
+              },
               onSend: () => _send(selectedPeer),
             ),
           );

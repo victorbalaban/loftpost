@@ -129,6 +129,27 @@
       });
     }
   </script>
+  <script>
+    // Prevent iOS standalone PWA edge-swipe from exiting to a blank screen at root routes,
+    // while allowing native edge-swipe back navigation on sub-routes (e.g. #/messages/peer).
+    if (window.navigator.standalone === true) {
+      var rootHashes = {
+        '': true,
+        '#/': true,
+        '#/map': true,
+        '#/auth': true,
+        '#/unlock': true,
+        '#/loading': true
+      };
+      window.addEventListener('touchstart', function (e) {
+        if (!e.touches || e.touches.length !== 1) return;
+        var x = e.touches[0].clientX;
+        if ((x < 24 || x > window.innerWidth - 24) && rootHashes[window.location.hash || '']) {
+          e.preventDefault();
+        }
+      }, { passive: false });
+    }
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 
