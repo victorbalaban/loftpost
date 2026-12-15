@@ -89,6 +89,32 @@ class LoftRepository {
     return rows.map(MessageRow.fromJson).toList(growable: false);
   }
 
+  Future<Map<String, DateTime>> fetchReadCursors() async {
+    final rows = await _client
+        .from('chat_read_cursors')
+        .select('peer_id, last_read_at');
+    return {
+      for (final row in rows)
+        row['peer_id'] as String:
+            DateTime.parse(row['last_read_at'] as String).toUtc(),
+    };
+  }
+
+  Future<void> upsertReadCursor({
+    required String userId,
+    required String peerId,
+    required DateTime lastReadAt,
+  }) async {
+    await _client.from('chat_read_cursors').upsert(
+      {
+        'user_id': userId,
+        'peer_id': peerId,
+        'last_read_at': lastReadAt.toUtc().toIso8601String(),
+      },
+      onConflict: 'user_id,peer_id',
+    );
+  }
+
   Future<FlightRecord> sendPigeon({
     required String recipientId,
     required String ciphertextBase64,

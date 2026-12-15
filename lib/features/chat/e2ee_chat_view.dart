@@ -87,7 +87,9 @@ class _E2eeChatViewState extends ConsumerState<E2eeChatView> {
   }
 
   void _openChat(PeerProfile peer) {
-    ref.read(loftControllerProvider.notifier).selectPeer(peer.id);
+    final notifier = ref.read(loftControllerProvider.notifier);
+    notifier.selectPeer(peer.id);
+    notifier.markPeerAsRead(peer.id);
     final router = GoRouter.maybeOf(context);
     if (router != null) {
       router.go('/messages/${peer.id}');
@@ -146,12 +148,15 @@ class _E2eeChatViewState extends ConsumerState<E2eeChatView> {
         }
       }
 
+      final unreadCount = loft.unreadCountForPeer(peer.id, myUserId);
+
       summaries.add(
         _ConversationSummary(
           peer: peer,
           lastFlight: last,
           preview: preview,
           inFlightCount: inFlightCount,
+          unreadCount: unreadCount,
           isIncomingSealed: isIncomingSealed,
         ),
       );
@@ -201,6 +206,25 @@ class _E2eeChatViewState extends ConsumerState<E2eeChatView> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isDesktop = constraints.maxWidth >= _kDesktopBreakpoint;
+        final router = GoRouter.maybeOf(context);
+        final isMessagesTabActive = widget.isActive &&
+            (router == null ||
+                GoRouterState.of(context).uri.path.startsWith('/messages'));
+        final isThreadOpen = isDesktop
+            ? selectedPeer != null
+            : (router != null ? widget.routePeerId != null : _mobileThreadOpen);
+
+        if (isMessagesTabActive &&
+            isThreadOpen &&
+            selectedPeer != null &&
+            loft.unreadCountForPeer(selectedPeer.id, myUserId) > 0) {
+          final peerToMark = selectedPeer.id;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              ref.read(loftControllerProvider.notifier).markPeerAsRead(peerToMark);
+            }
+          });
+        }
 
         if (isDesktop) {
           return Row(
@@ -245,9 +269,6 @@ class _E2eeChatViewState extends ConsumerState<E2eeChatView> {
         }
 
         // Mobile drill-down: Inbox -> Chat Thread
-        final router = GoRouter.maybeOf(context);
-        final isThreadOpen =
-            router != null ? widget.routePeerId != null : _mobileThreadOpen;
         if (isThreadOpen && selectedPeer != null) {
           return PopScope(
             canPop: router != null || !widget.isActive,
@@ -301,6 +322,7 @@ class _ConversationSummary {
     required this.lastFlight,
     required this.preview,
     required this.inFlightCount,
+    required this.unreadCount,
     required this.isIncomingSealed,
   });
 
@@ -308,6 +330,7 @@ class _ConversationSummary {
   final FlightRecord lastFlight;
   final String preview;
   final int inFlightCount;
+  final int unreadCount;
   final bool isIncomingSealed;
 }
 
@@ -568,9 +591,14 @@ class _ConversationTile extends StatelessWidget {
                           timeLabel,
                           style:
                               Theme.of(context).textTheme.labelSmall?.copyWith(
-                                    color: summary.isIncomingSealed
-                                        ? scheme.secondary
-                                        : AppColors.of(context).inkDisabled,
+                                    color: summary.unreadCount > 0
+                                        ? scheme.primary
+                                        : (summary.isIncomingSealed
+                                            ? scheme.secondary
+                                            : AppColors.of(context).inkDisabled),
+                                    fontWeight: summary.unreadCount > 0
+                                        ? FontWeight.w700
+                                        : null,
                                   ),
                         ),
                       ],
@@ -595,12 +623,37 @@ class _ConversationTile extends StatelessWidget {
                                 .textTheme
                                 .bodySmall
                                 ?.copyWith(
-                                  color: summary.isIncomingSealed
-                                      ? scheme.secondary
-                                      : AppColors.of(context).inkTertiary,
+                                  color: summary.unreadCount > 0
+                                      ? AppColors.of(context).inkPrimary
+                                      : (summary.isIncomingSealed
+                                          ? scheme.secondary
+                                          : AppColors.of(context).inkTertiary),
+                                  fontWeight: summary.unreadCount > 0
+                                      ? FontWeight.w600
+                                      : null,
                                 ),
                           ),
                         ),
+                        if (summary.unreadCount > 0) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: scheme.primary,
+                              borderRadius: AppRadii.pillRadius,
+                            ),
+                            child: Text(
+                              '${summary.unreadCount}',
+                              style: AppTypography.boldLabelSmall(
+                                context,
+                                color: scheme.onPrimary,
+                              ),
+                            ),
+                          ),
+                        ],
                         if (summary.inFlightCount > 0) ...[
                           const SizedBox(width: 8),
                           Container(

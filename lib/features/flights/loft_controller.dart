@@ -26,6 +26,20 @@ final loftRepositoryProvider = Provider<LoftRepository?>((ref) {
   return LoftRepository(client);
 });
 
+class ArrivalCue {
+  const ArrivalCue({
+    required this.flightId,
+    required this.senderId,
+    required this.senderName,
+    required this.arrivedAt,
+  });
+
+  final String flightId;
+  final String senderId;
+  final String senderName;
+  final DateTime arrivedAt;
+}
+
 class LoftState {
   const LoftState({
     this.myLocation,
@@ -37,6 +51,9 @@ class LoftState {
     this.decryptedById = const <String, String>{},
     this.failedDecryptIds = const <String>{},
     this.windByFlightId = const <String, WindCondition>{},
+    this.lastReadAtByPeer = const <String, DateTime>{},
+    this.hasLoadedReadCursors = false,
+    this.latestArrivalCue,
     required this.nowUtc,
     this.isLoading = false,
     this.isSyncingLocation = false,
@@ -54,6 +71,9 @@ class LoftState {
   final Map<String, String> decryptedById;
   final Set<String> failedDecryptIds;
   final Map<String, WindCondition> windByFlightId;
+  final Map<String, DateTime> lastReadAtByPeer;
+  final bool hasLoadedReadCursors;
+  final ArrivalCue? latestArrivalCue;
   final DateTime nowUtc;
   final bool isLoading;
   final bool isSyncingLocation;
@@ -80,6 +100,36 @@ class LoftState {
     return contacts.where((c) => c.id == selectedPeerId).firstOrNull;
   }
 
+  int unreadCountForPeer(String peerId, String? myUserId) {
+    if (!hasLoadedReadCursors || myUserId == null) return 0;
+    final cursor = lastReadAtByPeer[peerId];
+    var count = 0;
+    for (final f in flights) {
+      if (f.senderId == peerId &&
+          f.recipientId == myUserId &&
+          f.isLandedAt(nowUtc) &&
+          (cursor == null || f.deliverAt.isAfter(cursor))) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  int totalUnreadCount(String? myUserId) {
+    if (!hasLoadedReadCursors || myUserId == null) return 0;
+    final contactIds = {for (final c in contacts) c.id};
+    var count = 0;
+    for (final f in flights) {
+      if (f.recipientId != myUserId || !f.isLandedAt(nowUtc)) continue;
+      if (!contactIds.contains(f.senderId)) continue;
+      final cursor = lastReadAtByPeer[f.senderId];
+      if (cursor == null || f.deliverAt.isAfter(cursor)) {
+        count++;
+      }
+    }
+    return count;
+  }
+
   LoftState copyWith({
     SnappedLocation? myLocation,
     List<PeerProfile>? contacts,
@@ -91,6 +141,9 @@ class LoftState {
     Map<String, String>? decryptedById,
     Set<String>? failedDecryptIds,
     Map<String, WindCondition>? windByFlightId,
+    Map<String, DateTime>? lastReadAtByPeer,
+    bool? hasLoadedReadCursors,
+    ArrivalCue? latestArrivalCue,
     DateTime? nowUtc,
     bool? isLoading,
     bool? isSyncingLocation,
@@ -111,6 +164,9 @@ class LoftState {
       decryptedById: decryptedById ?? this.decryptedById,
       failedDecryptIds: failedDecryptIds ?? this.failedDecryptIds,
       windByFlightId: windByFlightId ?? this.windByFlightId,
+      lastReadAtByPeer: lastReadAtByPeer ?? this.lastReadAtByPeer,
+      hasLoadedReadCursors: hasLoadedReadCursors ?? this.hasLoadedReadCursors,
+      latestArrivalCue: latestArrivalCue ?? this.latestArrivalCue,
       nowUtc: nowUtc ?? this.nowUtc,
       isLoading: isLoading ?? this.isLoading,
       isSyncingLocation: isSyncingLocation ?? this.isSyncingLocation,
@@ -130,6 +186,8 @@ class LoftController extends Notifier<LoftState> {
   RealtimeChannel? _pingChannel;
   SupabaseClient? _supabaseClient;
   final Set<String> _fetchedAfterLandingIds = <String>{};
+  final Set<String> _knownLandedIncomingIds = <String>{};
+  bool _hasSeededLandedIncoming = false;
 
   @override
   LoftState build() {
@@ -142,6 +200,9 @@ class LoftController extends Notifier<LoftState> {
     _supabaseClient = ref.read(supabaseClientProvider);
 
     _cleanupTimers();
+    _fetchedAfterLandingIds.clear();
+    _knownLandedIncomingIds.clear();
+    _hasSeededLandedIncoming = false;
     ref.onDispose(_cleanupTimers);
 
     final initial = LoftState(nowUtc: DateTime.now().toUtc());
@@ -223,7 +284,13 @@ class LoftController extends Notifier<LoftState> {
 
   void _onTick() {
     final now = DateTime.now().toUtc();
-    state = state.copyWith(nowUtc: now);
+    final cue = _detectNewArrivalCue(
+      flights: state.flights,
+      contacts: state.contacts,
+      lastReadAtByPeer: state.lastReadAtByPeer,
+      nowUtc: now,
+    );
+    state = state.copyWith(nowUtc: now, latestArrivalCue: cue);
 
     // When a flight crosses its deliver_at timestamp and we haven't fetched its
     // newly unlocked ciphertext from RLS yet, pull messages automatically.
@@ -239,6 +306,45 @@ class LoftController extends Notifier<LoftState> {
       }
       refreshMessages();
     }
+  }
+
+  ArrivalCue? _detectNewArrivalCue({
+    required List<FlightRecord> flights,
+    required List<PeerProfile> contacts,
+    required Map<String, DateTime> lastReadAtByPeer,
+    required DateTime nowUtc,
+  }) {
+    final myUserId = ref.read(authControllerProvider).userId;
+    if (myUserId == null) return null;
+
+    if (!_hasSeededLandedIncoming) {
+      for (final f in flights) {
+        if (f.recipientId == myUserId && f.isLandedAt(nowUtc)) {
+          _knownLandedIncomingIds.add(f.id);
+        }
+      }
+      _hasSeededLandedIncoming = true;
+      return null;
+    }
+
+    ArrivalCue? cue;
+    final contactsById = {for (final c in contacts) c.id: c};
+    for (final f in flights) {
+      if (f.recipientId != myUserId || !f.isLandedAt(nowUtc)) continue;
+      if (!_knownLandedIncomingIds.add(f.id)) continue;
+
+      final cursor = lastReadAtByPeer[f.senderId];
+      if (cursor != null && !f.deliverAt.isAfter(cursor)) continue;
+
+      final sender = contactsById[f.senderId];
+      cue = ArrivalCue(
+        flightId: f.id,
+        senderId: f.senderId,
+        senderName: sender?.effectiveName ?? 'a friend',
+        arrivedAt: nowUtc,
+      );
+    }
+    return cue;
   }
 
   Future<void> refreshAll({bool silent = false}) async {
@@ -259,12 +365,21 @@ class LoftController extends Notifier<LoftState> {
         repo.fetchFriendships(),
         repo.fetchFlightsInProgress(),
         repo.fetchUnlockedMessages(),
+        repo.fetchReadCursors().catchError((_) => <String, DateTime>{}),
       ]);
 
       final contacts = results[0] as List<PeerProfile>;
       final friendships = results[1] as List<FriendshipRecord>;
       final flights = results[2] as List<FlightRecord>;
       final messages = results[3] as List<MessageRow>;
+      final serverCursors = results[4] as Map<String, DateTime>;
+      final mergedCursors = <String, DateTime>{...serverCursors};
+      for (final entry in state.lastReadAtByPeer.entries) {
+        final existing = mergedCursors[entry.key];
+        if (existing == null || entry.value.isAfter(existing)) {
+          mergedCursors[entry.key] = entry.value;
+        }
+      }
 
       final currentStillValid = state.selectedPeerId != null &&
           contacts.any((c) => c.id == state.selectedPeerId);
@@ -278,6 +393,14 @@ class LoftController extends Notifier<LoftState> {
         vault: vault,
       );
 
+      final nowUtc = DateTime.now().toUtc();
+      final arrivalCue = _detectNewArrivalCue(
+        flights: flights,
+        contacts: contacts,
+        lastReadAtByPeer: mergedCursors,
+        nowUtc: nowUtc,
+      );
+
       state = state.copyWith(
         contacts: contacts,
         friendships: friendships,
@@ -287,7 +410,10 @@ class LoftController extends Notifier<LoftState> {
         messagesById: {for (final m in messages) m.id: m},
         decryptedById: decrypted.texts,
         failedDecryptIds: decrypted.failedIds,
-        nowUtc: DateTime.now().toUtc(),
+        lastReadAtByPeer: mergedCursors,
+        hasLoadedReadCursors: true,
+        latestArrivalCue: arrivalCue,
+        nowUtc: nowUtc,
         isLoading: false,
       );
 
@@ -444,6 +570,46 @@ class LoftController extends Notifier<LoftState> {
 
   void selectPeer(String? peerId) {
     state = state.copyWith(selectedPeerId: peerId, clearError: true);
+  }
+
+  Future<void> markPeerAsRead(String peerId) async {
+    final myUserId = ref.read(authControllerProvider).userId;
+    if (myUserId == null || peerId == myUserId) return;
+    if (state.unreadCountForPeer(peerId, myUserId) == 0 &&
+        state.lastReadAtByPeer.containsKey(peerId)) {
+      return;
+    }
+
+    var cursorTime = DateTime.now().toUtc();
+    for (final f in state.flights) {
+      if (f.senderId == peerId &&
+          f.recipientId == myUserId &&
+          f.isLandedAt(state.nowUtc) &&
+          f.deliverAt.isAfter(cursorTime)) {
+        cursorTime = f.deliverAt;
+      }
+    }
+
+    final existing = state.lastReadAtByPeer[peerId];
+    if (existing != null && !cursorTime.isAfter(existing)) {
+      return;
+    }
+
+    final updated = Map<String, DateTime>.from(state.lastReadAtByPeer)
+      ..[peerId] = cursorTime;
+    state = state.copyWith(lastReadAtByPeer: updated);
+
+    final repo = ref.read(loftRepositoryProvider);
+    if (repo == null) return;
+    try {
+      await repo.upsertReadCursor(
+        userId: myUserId,
+        peerId: peerId,
+        lastReadAt: cursorTime,
+      );
+    } catch (_) {
+      // Optimistic local cursor remains; next refresh/open will retry.
+    }
   }
 
   Future<bool> sendEncryptedMessage({

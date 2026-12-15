@@ -84,7 +84,9 @@ self.addEventListener('fetch', (event) => {
 self.addEventListener('push', (event) => {
   let title = 'Loftpost';
   let body = 'Your pigeon has landed!';
-  let targetUrl = './';
+  let targetUrl = './#/messages';
+  let targetRoute = '/messages';
+  let tag = 'pigeon-landing';
 
   if (event.data) {
     try {
@@ -92,6 +94,8 @@ self.addEventListener('push', (event) => {
       if (payload.title) title = payload.title;
       if (payload.body) body = payload.body;
       if (payload.url) targetUrl = payload.url;
+      if (payload.route) targetRoute = payload.route;
+      if (payload.tag) tag = payload.tag;
     } catch (_) {
       const text = event.data.text();
       if (text) body = text;
@@ -99,28 +103,46 @@ self.addEventListener('push', (event) => {
   }
 
   event.waitUntil(
-    self.registration.showNotification(title, {
-      body,
-      icon: './icons/Icon-192.png',
-      badge: './icons/Icon-192.png',
-      tag: 'pigeon-landing',
-      renotify: true,
-      data: { url: targetUrl },
-    }),
+    self.clients
+      .matchAll({ type: 'window', includeUncontrolled: true })
+      .then((clientsList) => {
+        const hasVisibleClient = clientsList.some(
+          (client) => client.visibilityState === 'visible',
+        );
+        if (hasVisibleClient) {
+          return undefined;
+        }
+
+        return self.registration.showNotification(title, {
+          body,
+          icon: './icons/Icon-192.png',
+          badge: './icons/Icon-192.png',
+          tag,
+          renotify: true,
+          data: { url: targetUrl, route: targetRoute },
+        });
+      }),
   );
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = (event.notification.data && event.notification.data.url) || './';
+  const data = event.notification.data || {};
+  const targetUrl = data.url || './#/messages';
+  const targetRoute = data.route || '/messages';
 
   event.waitUntil(
     self.clients
       .matchAll({ type: 'window', includeUncontrolled: true })
-      .then((clientsList) => {
+      .then(async (clientsList) => {
         for (const client of clientsList) {
           if ('focus' in client) {
-            return client.focus();
+            await client.focus();
+            client.postMessage({
+              type: 'LOFTPOST_NAVIGATE',
+              route: targetRoute,
+            });
+            return client;
           }
         }
         if (self.clients.openWindow) {

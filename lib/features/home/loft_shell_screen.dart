@@ -8,13 +8,14 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/loftpost_title.dart';
 import '../../push/ios_install_banner.dart';
+import '../../push/web_badge_client.dart';
 import '../auth/auth_controller.dart';
 import '../flights/loft_controller.dart';
 import 'loft_prompt_banner.dart';
 import '../profile/settings_sheet.dart';
 
 /// Authenticated & unlocked application shell with Map, Messages, and Profile tabs.
-class LoftShellScreen extends ConsumerWidget {
+class LoftShellScreen extends ConsumerStatefulWidget {
   const LoftShellScreen({
     super.key,
     required this.navigationShell,
@@ -22,29 +23,102 @@ class LoftShellScreen extends ConsumerWidget {
 
   final StatefulNavigationShell navigationShell;
 
+  @override
+  ConsumerState<LoftShellScreen> createState() => _LoftShellScreenState();
+}
+
+class _LoftShellScreenState extends ConsumerState<LoftShellScreen> {
+  late final WebBadgeClient _badgeClient;
+
+  @override
+  void initState() {
+    super.initState();
+    _badgeClient = createWebBadgeClient();
+    _badgeClient.initializeListeners(
+      onNavigateRoute: (route) {
+        if (!mounted) return;
+        GoRouter.of(context).go(route);
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _badgeClient.setUnreadCount(0);
+    _badgeClient.dispose();
+    super.dispose();
+  }
+
   void _selectTab(BuildContext context, int idx) {
-    final tabIndex = navigationShell.currentIndex;
+    final tabIndex = widget.navigationShell.currentIndex;
     final router = GoRouter.of(context);
     if (idx != tabIndex && tabIndex == 1 && router.canPop()) {
       router.pop();
     }
     Router.neglect(
       context,
-      () => navigationShell.goBranch(
+      () => widget.navigationShell.goBranch(
         idx,
         initialLocation: idx == tabIndex,
       ),
     );
   }
 
+  bool _isViewingSenderThread(BuildContext context, String senderId, LoftState loft) {
+    if (widget.navigationShell.currentIndex != 1) return false;
+    final path = GoRouterState.of(context).uri.path;
+    if (path == '/messages/$senderId') return true;
+    final isDesktop = MediaQuery.sizeOf(context).width >= 720;
+    return isDesktop && loft.selectedPeerId == senderId;
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final loft = ref.watch(loftControllerProvider);
     final myUserId = ref.watch(authControllerProvider).userId;
     final activeCount = loft.activeFlights.length;
+    final unreadMessagesCount = loft.totalUnreadCount(myUserId);
     final incomingRequestsCount =
         myUserId == null ? 0 : loft.incomingRequests(myUserId).length;
-    final tabIndex = navigationShell.currentIndex;
+    final totalOsBadge = unreadMessagesCount + incomingRequestsCount;
+    final tabIndex = widget.navigationShell.currentIndex;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _badgeClient.setUnreadCount(totalOsBadge);
+      }
+    });
+
+    ref.listen<ArrivalCue?>(
+      loftControllerProvider.select((s) => s.latestArrivalCue),
+      (previous, next) {
+        if (next == null || next.flightId == previous?.flightId) return;
+        if (!mounted) return;
+        final currentLoft = ref.read(loftControllerProvider);
+        if (_isViewingSenderThread(context, next.senderId, currentLoft)) {
+          ref.read(loftControllerProvider.notifier).markPeerAsRead(next.senderId);
+          return;
+        }
+        final messenger = ScaffoldMessenger.maybeOf(context);
+        if (messenger == null) return;
+        messenger.hideCurrentSnackBar();
+        messenger.showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            content: Text('Pigeon from ${next.senderName} landed!'),
+            action: SnackBarAction(
+              label: 'View',
+              onPressed: () {
+                ref
+                    .read(loftControllerProvider.notifier)
+                    .selectPeer(next.senderId);
+                GoRouter.of(context).go('/messages/${next.senderId}');
+              },
+            ),
+          ),
+        );
+      },
+    );
 
     final semantic = AppColors.of(context);
 
@@ -90,7 +164,7 @@ class LoftShellScreen extends ConsumerWidget {
           children: [
             const IosInstallBanner(),
             const LoftPromptBanner(),
-            Expanded(child: navigationShell),
+            Expanded(child: widget.navigationShell),
           ],
         ),
         bottomNavigationBar: Container(
@@ -124,9 +198,17 @@ class LoftShellScreen extends ConsumerWidget {
                       selectedIcon: const Icon(Icons.map),
                       label: 'Map',
                     ),
-                    const NavigationDestination(
-                      icon: Icon(Icons.chat_bubble_outline),
-                      selectedIcon: Icon(Icons.chat_bubble),
+                    NavigationDestination(
+                      icon: Badge(
+                        isLabelVisible: unreadMessagesCount > 0,
+                        label: Text('$unreadMessagesCount'),
+                        child: const Icon(Icons.chat_bubble_outline),
+                      ),
+                      selectedIcon: Badge(
+                        isLabelVisible: unreadMessagesCount > 0,
+                        label: Text('$unreadMessagesCount'),
+                        child: const Icon(Icons.chat_bubble),
+                      ),
                       label: 'Messages',
                     ),
                     NavigationDestination(

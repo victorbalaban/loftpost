@@ -104,10 +104,18 @@ Deno.serve(async (req: Request): Promise<Response> => {
     });
 
     let recipientIds: string[] = [];
+    let friendRequestRecipientIds: string[] = [];
+    let hasBody = false;
     try {
       const body = await req.json();
+      hasBody = true;
       if (Array.isArray(body?.recipient_ids)) {
         recipientIds = body.recipient_ids.filter(
+          (id: unknown): id is string => typeof id === "string" && id.length > 0,
+        );
+      }
+      if (Array.isArray(body?.friend_request_recipient_ids)) {
+        friendRequestRecipientIds = body.friend_request_recipient_ids.filter(
           (id: unknown): id is string => typeof id === "string" && id.length > 0,
         );
       }
@@ -116,7 +124,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     }
 
     // Fallback sweep if invoked without pre-claimed recipient_ids.
-    if (recipientIds.length === 0) {
+    if (!hasBody || (recipientIds.length === 0 && friendRequestRecipientIds.length === 0)) {
       const nowIso = new Date().toISOString();
       const { data: dueRows, error: dueErr } = await supabase
         .from("messages")
@@ -136,9 +144,31 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
         recipientIds = [...new Set(dueRows.map((r) => r.recipient_id as string))];
       }
+
+      const { data: dueFriends, error: friendErr } = await supabase
+        .from("friendships")
+        .select("id, addressee_id")
+        .eq("status", "pending")
+        .eq("notified", false)
+        .limit(500);
+
+      if (friendErr) throw friendErr;
+      if (dueFriends && dueFriends.length > 0) {
+        const ids = dueFriends.map((r) => r.id as string);
+        const { error: updFriendErr } = await supabase
+          .from("friendships")
+          .update({ notified: true })
+          .in("id", ids);
+        if (updFriendErr) throw updFriendErr;
+
+        friendRequestRecipientIds = [
+          ...new Set(dueFriends.map((r) => r.addressee_id as string)),
+        ];
+      }
     }
 
-    if (recipientIds.length === 0) {
+    const allRecipientIds = [...new Set([...recipientIds, ...friendRequestRecipientIds])];
+    if (allRecipientIds.length === 0) {
       return new Response(
         JSON.stringify({ recipients: 0, sent: 0, deleted_gone: 0, failed: 0 }),
         { status: 200, headers: { "Content-Type": "application/json" } },
@@ -148,14 +178,14 @@ Deno.serve(async (req: Request): Promise<Response> => {
     const { data: subs, error: subErr } = await supabase
       .from("push_subscriptions")
       .select("id, user_id, endpoint, p256dh, auth_secret")
-      .in("user_id", recipientIds);
+      .in("user_id", allRecipientIds);
 
     if (subErr) throw subErr;
     const rows = (subs ?? []) as PushSubscriptionRow[];
     if (rows.length === 0) {
       return new Response(
         JSON.stringify({
-          recipients: recipientIds.length,
+          recipients: allRecipientIds.length,
           sent: 0,
           deleted_gone: 0,
           failed: 0,
@@ -172,18 +202,34 @@ Deno.serve(async (req: Request): Promise<Response> => {
       vapidKeys,
     });
 
-    // Generic, zero-metadata/zero-plaintext Web Push payload
-    const payload = JSON.stringify({
+    // Generic, zero-metadata/zero-plaintext Web Push payloads
+    const pigeonPayload = JSON.stringify({
       title: "Loftpost",
       body: "Your pigeon has landed!",
-      url: "./",
+      url: "./#/messages",
+      route: "/messages",
+      tag: "pigeon-landing",
     });
+    const friendRequestPayload = JSON.stringify({
+      title: "Loftpost",
+      body: "You have a new friend request!",
+      url: "./#/profile",
+      route: "/profile",
+      tag: "friend-request",
+    });
+
+    const pigeonSet = new Set(recipientIds);
+    const friendSet = new Set(friendRequestRecipientIds);
 
     let sent = 0;
     let deletedGone = 0;
     let failed = 0;
 
     for (const row of rows) {
+      const payloads: string[] = [];
+      if (pigeonSet.has(row.user_id)) payloads.push(pigeonPayload);
+      if (friendSet.has(row.user_id)) payloads.push(friendRequestPayload);
+
       const subscriber = appServer.subscribe({
         endpoint: row.endpoint,
         keys: {
@@ -192,29 +238,32 @@ Deno.serve(async (req: Request): Promise<Response> => {
         },
       });
 
-      try {
-        await subscriber.pushTextMessage(payload, { ttl: 3600 });
-        sent++;
-      } catch (err) {
-        const isGoneError =
-          err instanceof webpush.PushMessageError && err.isGone();
-        const statusMatch =
-          err instanceof webpush.PushMessageError &&
-          (err.response.status === 404 || err.response.status === 410);
+      for (const payload of payloads) {
+        try {
+          await subscriber.pushTextMessage(payload, { ttl: 3600 });
+          sent++;
+        } catch (err) {
+          const isGoneError =
+            err instanceof webpush.PushMessageError && err.isGone();
+          const statusMatch =
+            err instanceof webpush.PushMessageError &&
+            (err.response.status === 404 || err.response.status === 410);
 
-        if (isGoneError || statusMatch) {
-          await supabase.from("push_subscriptions").delete().eq("id", row.id);
-          deletedGone++;
-        } else {
-          console.error(`Web Push failed for subscription ${row.id}:`, err);
-          failed++;
+          if (isGoneError || statusMatch) {
+            await supabase.from("push_subscriptions").delete().eq("id", row.id);
+            deletedGone++;
+            break;
+          } else {
+            console.error(`Web Push failed for subscription ${row.id}:`, err);
+            failed++;
+          }
         }
       }
     }
 
     return new Response(
       JSON.stringify({
-        recipients: recipientIds.length,
+        recipients: allRecipientIds.length,
         sent,
         deleted_gone: deletedGone,
         failed,
