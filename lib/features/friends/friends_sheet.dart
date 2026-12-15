@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -50,18 +52,23 @@ class FriendsSection extends ConsumerStatefulWidget {
 }
 
 class _FriendsSectionState extends ConsumerState<FriendsSection> {
+  static const Duration _successDismissDuration = Duration(seconds: 5);
+
   final _usernameCtrl = TextEditingController();
+  Timer? _successDismissTimer;
   bool _submitting = false;
   String? _formError;
   String? _formSuccess;
 
   @override
   void dispose() {
+    _successDismissTimer?.cancel();
     _usernameCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
+    _successDismissTimer?.cancel();
     setState(() {
       _submitting = true;
       _formError = null;
@@ -81,6 +88,11 @@ class _FriendsSectionState extends ConsumerState<FriendsSection> {
         _formSuccess = ref.read(loftControllerProvider).statusMessage ??
             'Friend request sent.';
         _usernameCtrl.clear();
+        _successDismissTimer = Timer(_successDismissDuration, () {
+          if (mounted) {
+            setState(() => _formSuccess = null);
+          }
+        });
       }
     });
   }

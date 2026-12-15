@@ -181,8 +181,11 @@ final loftControllerProvider =
     NotifierProvider<LoftController, LoftState>(LoftController.new);
 
 class LoftController extends Notifier<LoftState> {
+  static const Duration _statusDismissDuration = Duration(seconds: 5);
+
   Timer? _animationTimer;
   Timer? _syncTimer;
+  Timer? _statusDismissTimer;
   RealtimeChannel? _pingChannel;
   SupabaseClient? _supabaseClient;
   final Set<String> _fetchedAfterLandingIds = <String>{};
@@ -222,6 +225,8 @@ class LoftController extends Notifier<LoftState> {
     _animationTimer = null;
     _syncTimer?.cancel();
     _syncTimer = null;
+    _statusDismissTimer?.cancel();
+    _statusDismissTimer = null;
     final channel = _pingChannel;
     _pingChannel = null;
     if (channel != null) {
@@ -519,9 +524,6 @@ class LoftController extends Notifier<LoftState> {
       state = state.copyWith(
         myLocation: snapped,
         isSyncingLocation: false,
-        statusMessage: silent
-            ? null
-            : 'Location snapped to H3 Res 9 cell ${snapped.h3Cell}',
       );
       return snapped;
     } catch (e) {
@@ -557,13 +559,11 @@ class LoftController extends Notifier<LoftState> {
       state = state.copyWith(
         myLocation: snapped,
         isSyncingLocation: false,
-        statusMessage:
-            'Snapped ${preset.name} to H3 Res 9 cell ${snapped.h3Cell}',
       );
     } catch (e) {
       state = state.copyWith(
         isSyncingLocation: false,
-        errorMessage: 'Failed to set H3 city location: $e',
+        errorMessage: 'Failed to set city location: $e',
       );
     }
   }
@@ -662,6 +662,7 @@ class LoftController extends Notifier<LoftState> {
         statusMessage:
             'Pigeon launched to @${recipient.username} ($km km, arrives in ~${EuTimeFormat.formatDuration(eta)} at ${EuTimeFormat.formatTime(flight.deliverAt)}).',
       );
+      _scheduleStatusDismiss();
       return true;
     } catch (e) {
       state = state.copyWith(
@@ -689,6 +690,7 @@ class LoftController extends Notifier<LoftState> {
             : 'Friend request sent to @${record.peerUsername}.',
         clearError: true,
       );
+      _scheduleStatusDismiss();
       return null;
     } on PostgrestException catch (e) {
       return e.message;
@@ -707,6 +709,7 @@ class LoftController extends Notifier<LoftState> {
         statusMessage: 'Accepted @${request.peerUsername}.',
         clearError: true,
       );
+      _scheduleStatusDismiss();
     } on PostgrestException catch (e) {
       state = state.copyWith(errorMessage: e.message);
     } catch (e) {
@@ -726,11 +729,20 @@ class LoftController extends Notifier<LoftState> {
             : 'Removed request for @${friendship.peerUsername}.',
         clearError: true,
       );
+      _scheduleStatusDismiss();
     } on PostgrestException catch (e) {
       state = state.copyWith(errorMessage: e.message);
     } catch (e) {
       state = state.copyWith(errorMessage: 'Could not update friendship: $e');
     }
+  }
+
+  void _scheduleStatusDismiss() {
+    _statusDismissTimer?.cancel();
+    _statusDismissTimer = Timer(_statusDismissDuration, () {
+      _statusDismissTimer = null;
+      state = state.copyWith(clearStatus: true);
+    });
   }
 
   Future<void> _fetchWind(FlightRecord flight) async {

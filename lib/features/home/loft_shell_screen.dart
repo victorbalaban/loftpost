@@ -12,6 +12,7 @@ import '../../push/web_badge_client.dart';
 import '../auth/auth_controller.dart';
 import '../flights/loft_controller.dart';
 import 'loft_prompt_banner.dart';
+import 'pwa_update_banner.dart';
 import '../profile/settings_sheet.dart';
 
 /// Authenticated & unlocked application shell with Map, Messages, and Profile tabs.
@@ -105,6 +106,7 @@ class _LoftShellScreenState extends ConsumerState<LoftShellScreen> {
         messenger.showSnackBar(
           SnackBar(
             behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 5),
             content: Text('Pigeon from ${next.senderName} landed!'),
             action: SnackBarAction(
               label: 'View',
@@ -162,6 +164,7 @@ class _LoftShellScreenState extends ConsumerState<LoftShellScreen> {
         ),
         body: Column(
           children: [
+            const PwaUpdateBanner(),
             const IosInstallBanner(),
             const LoftPromptBanner(),
             Expanded(child: widget.navigationShell),

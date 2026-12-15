@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -121,11 +123,30 @@ final pushControllerProvider =
     NotifierProvider<PushController, PushAlertsState>(PushController.new);
 
 class PushController extends Notifier<PushAlertsState> {
+  static const Duration _statusDismissDuration = Duration(seconds: 5);
+
+  Timer? _statusDismissTimer;
+
   @override
   PushAlertsState build() {
+    _cancelStatusTimer();
+    ref.onDispose(_cancelStatusTimer);
     final vault = ref.watch(authControllerProvider);
     Future.microtask(() => refreshStatus(userId: vault.userId, stage: vault.stage));
     return const PushAlertsState();
+  }
+
+  void _cancelStatusTimer() {
+    _statusDismissTimer?.cancel();
+    _statusDismissTimer = null;
+  }
+
+  void _scheduleStatusDismiss() {
+    _cancelStatusTimer();
+    _statusDismissTimer = Timer(_statusDismissDuration, () {
+      _statusDismissTimer = null;
+      state = state.copyWith(clearStatus: true);
+    });
   }
 
   Future<void> refreshStatus({String? userId, VaultStage? stage}) async {
@@ -166,6 +187,7 @@ class PushController extends Notifier<PushAlertsState> {
     final userId = ref.read(authControllerProvider).userId;
     if (repo == null || userId == null) return;
 
+    _cancelStatusTimer();
     state = state.copyWith(
       isBusy: true,
       clearError: true,
@@ -186,6 +208,7 @@ class PushController extends Notifier<PushAlertsState> {
         isBusy: false,
         statusMessage: 'Pigeon landing alerts enabled on this device.',
       );
+      _scheduleStatusDismiss();
     } catch (e) {
       final env = await ref.read(webPushClientProvider).inspectEnvironment();
       state = state.copyWith(
@@ -201,6 +224,7 @@ class PushController extends Notifier<PushAlertsState> {
     final userId = ref.read(authControllerProvider).userId;
     if (repo == null || userId == null) return;
 
+    _cancelStatusTimer();
     state = state.copyWith(isBusy: true, clearError: true, clearStatus: true);
     try {
       final endpoint =
@@ -216,6 +240,7 @@ class PushController extends Notifier<PushAlertsState> {
         isBusy: false,
         statusMessage: 'Pigeon alerts disabled for this browser.',
       );
+      _scheduleStatusDismiss();
     } catch (e) {
       state = state.copyWith(
         isBusy: false,

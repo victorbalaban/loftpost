@@ -836,18 +836,6 @@ class _ChatThreadPane extends StatelessWidget {
             ],
           ),
         ),
-        if (loft.statusMessage != null)
-          _InlineBanner(
-            icon: Icons.info_outline,
-            color: scheme.secondary,
-            text: loft.statusMessage!,
-          ),
-        if (loft.errorMessage != null)
-          _InlineBanner(
-            icon: Icons.error_outline,
-            color: scheme.error,
-            text: loft.errorMessage!,
-          ),
         Expanded(
           child: peerFlights.isEmpty
               ? Center(
@@ -1020,40 +1008,6 @@ class _DateDivider extends StatelessWidget {
             style: AppTypography.secondaryLabelSmall(context),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _InlineBanner extends StatelessWidget {
-  const _InlineBanner({
-    required this.icon,
-    required this.color,
-    required this.text,
-  });
-
-  final IconData icon;
-  final Color color;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      child: Row(
-        children: [
-          Icon(icon, size: 15, color: color),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              text,
-              style: Theme.of(context)
-                  .textTheme
-                  .bodySmall
-                  ?.copyWith(color: color),
-            ),
-          ),
-        ],
       ),
     );
   }

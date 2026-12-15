@@ -121,11 +121,31 @@
     </main>
   </noscript>
   <script>
+    window.__loftpostUpdateAvailable = false;
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {
-        navigator.serviceWorker.register('sw.js').catch(function (err) {
-          console.warn('Service Worker registration failed:', err);
+        var hadController = Boolean(navigator.serviceWorker.controller);
+        var updateNotified = false;
+
+        navigator.serviceWorker.addEventListener('controllerchange', function () {
+          if (!hadController || updateNotified) return;
+          updateNotified = true;
+          window.__loftpostUpdateAvailable = true;
+          window.dispatchEvent(new CustomEvent('loftpost-sw-update'));
         });
+
+        navigator.serviceWorker
+          .register('sw.js', { updateViaCache: 'none' })
+          .then(function (reg) {
+            document.addEventListener('visibilitychange', function () {
+              if (document.visibilityState === 'visible') {
+                reg.update().catch(function () {});
+              }
+            });
+          })
+          .catch(function (err) {
+            console.warn('Service Worker registration failed:', err);
+          });
       });
     }
   </script>

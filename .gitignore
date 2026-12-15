@@ -40,9 +40,6 @@ supabase/.env
 supabase/.temp/
 supabase/.branches/
 
-# Local AI agent skills
-.agents/
-
 # Android generated
 android/**/gradle-wrapper.jar
 android/.gradle

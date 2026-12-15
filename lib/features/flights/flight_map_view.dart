@@ -39,7 +39,6 @@ class FlightMapView extends ConsumerWidget {
       isSyncingLocation: loft.isSyncingLocation,
       errorMessage: loft.errorMessage,
       onSyncGps: ctrl.syncForegroundLocation,
-      onSelectCity: ctrl.applyCityPreset,
     );
   }
 }
@@ -56,7 +55,7 @@ class FlightMapCanvas extends StatefulWidget {
     required this.contactNames,
     required this.windByFlightId,
     required this.isSyncingLocation,
-    required this.onSelectCity,
+    this.onSelectCity,
     this.onSyncGps,
     this.errorMessage,
   });
@@ -69,22 +68,26 @@ class FlightMapCanvas extends StatefulWidget {
   final Map<String, WindCondition> windByFlightId;
   final bool isSyncingLocation;
   final Future<SnappedLocation?> Function()? onSyncGps;
-  final Future<void> Function(CoarseCityPreset preset) onSelectCity;
+  final Future<void> Function(CoarseCityPreset preset)? onSelectCity;
   final String? errorMessage;
 
   @override
   State<FlightMapCanvas> createState() => _FlightMapCanvasState();
 }
 
-class _FlightMapCanvasState extends State<FlightMapCanvas> {
+class _FlightMapCanvasState extends State<FlightMapCanvas>
+    with TickerProviderStateMixin {
   static const double _hexagonZoom = 15.0;
   static const double _worldFallbackZoom = 3.0;
+  static const Duration _cameraAnimDuration = Duration(milliseconds: 550);
 
   final MapController _mapController = MapController();
+  AnimationController? _cameraAnimController;
   bool _mapReady = false;
 
   @override
   void dispose() {
+    _cameraAnimController?.dispose();
     _mapController.dispose();
     super.dispose();
   }
@@ -105,7 +108,7 @@ class _FlightMapCanvasState extends State<FlightMapCanvas> {
         if (newActive.isNotEmpty) {
           _fitActiveFlights(newActive);
         } else if (widget.myLocation != null) {
-          _mapController.move(widget.myLocation!.center, _hexagonZoom);
+          _animateCameraTo(widget.myLocation!.center, _hexagonZoom);
         }
       });
     }
@@ -141,13 +144,95 @@ class _FlightMapCanvasState extends State<FlightMapCanvas> {
     );
   }
 
+  CameraFit _buildFlightCameraFit(FlightRecord flight) {
+    final points = GreatCircle.buildArc(
+      flight.origin,
+      flight.destination,
+      segments: 24,
+    );
+    return CameraFit.bounds(
+      bounds: LatLngBounds.fromPoints(points),
+      padding: const EdgeInsets.fromLTRB(48, 96, 48, 160),
+      maxZoom: _hexagonZoom,
+    );
+  }
+
   void _fitActiveFlights([List<FlightRecord>? precomputed]) {
     final activeFlights =
         precomputed ?? _activeFlightsFor(widget.flights, widget.nowUtc);
     final fit = _buildFlightsCameraFit(activeFlights);
     if (fit != null) {
-      _mapController.fitCamera(fit);
+      _animateToCameraFit(fit);
     }
+  }
+
+  void _fitFlight(FlightRecord flight) {
+    _animateToCameraFit(_buildFlightCameraFit(flight));
+  }
+
+  void _animateToCameraFit(CameraFit fit) {
+    if (!mounted || !_mapReady) return;
+    final target = fit.fit(_mapController.camera);
+    _animateCameraTo(target.center, target.zoom);
+  }
+
+  void _animateCameraTo(LatLng destCenter, double destZoom) {
+    if (!mounted || !_mapReady) return;
+
+    final startCenter = _mapController.camera.center;
+    final startZoom = _mapController.camera.zoom;
+
+    if ((startCenter.latitude - destCenter.latitude).abs() < 1e-6 &&
+        (startCenter.longitude - destCenter.longitude).abs() < 1e-6 &&
+        (startZoom - destZoom).abs() < 1e-3) {
+      return;
+    }
+
+    _cameraAnimController?.stop();
+    _cameraAnimController?.dispose();
+
+    final controller = AnimationController(
+      duration: _cameraAnimDuration,
+      vsync: this,
+    );
+    _cameraAnimController = controller;
+
+    final curve = CurvedAnimation(
+      parent: controller,
+      curve: Curves.easeInOutCubic,
+    );
+    final latTween = Tween<double>(
+      begin: startCenter.latitude,
+      end: destCenter.latitude,
+    );
+    final lngTween = Tween<double>(
+      begin: startCenter.longitude,
+      end: destCenter.longitude,
+    );
+    final zoomTween = Tween<double>(
+      begin: startZoom,
+      end: destZoom,
+    );
+
+    controller.addListener(() {
+      if (!mounted || !_mapReady) return;
+      _mapController.move(
+        LatLng(latTween.evaluate(curve), lngTween.evaluate(curve)),
+        zoomTween.evaluate(curve),
+      );
+    });
+
+    controller.addStatusListener((status) {
+      if (status == AnimationStatus.completed ||
+          status == AnimationStatus.dismissed) {
+        if (_cameraAnimController == controller) {
+          _cameraAnimController = null;
+        }
+        controller.dispose();
+      }
+    });
+
+    controller.forward();
   }
 
   @override
@@ -255,9 +340,12 @@ class _FlightMapCanvasState extends State<FlightMapCanvas> {
                     point: flight.positionAt(widget.nowUtc),
                     width: 42,
                     height: 42,
-                    child: _PigeonMarker(
-                      bearingDegrees: flight.bearingAt(widget.nowUtc),
-                      isOutgoing: flight.senderId == widget.myUserId,
+                    child: GestureDetector(
+                      onTap: () => _fitFlight(flight),
+                      child: _PigeonMarker(
+                        bearingDegrees: flight.bearingAt(widget.nowUtc),
+                        isOutgoing: flight.senderId == widget.myUserId,
+                      ),
                     ),
                   ),
                 ],
@@ -284,24 +372,27 @@ class _FlightMapCanvasState extends State<FlightMapCanvas> {
                     if (snapped != null && mounted && _mapReady) {
                       if (_activeFlightsFor(widget.flights, widget.nowUtc)
                           .isEmpty) {
-                        _mapController.move(snapped.center, _hexagonZoom);
+                        _animateCameraTo(snapped.center, _hexagonZoom);
                       } else {
                         _fitActiveFlights();
                       }
                     }
                   },
-            onSelectCity: (preset) async {
-              await widget.onSelectCity(preset);
-              if (!mounted || !_mapReady) return;
-              if (_activeFlightsFor(widget.flights, widget.nowUtc).isEmpty) {
-                _mapController.move(
-                  LatLng(preset.lat, preset.lng),
-                  _hexagonZoom,
-                );
-              } else {
-                _fitActiveFlights();
-              }
-            },
+            onSelectCity: widget.onSelectCity == null
+                ? null
+                : (preset) async {
+                    await widget.onSelectCity!(preset);
+                    if (!mounted || !_mapReady) return;
+                    if (_activeFlightsFor(widget.flights, widget.nowUtc)
+                        .isEmpty) {
+                      _animateCameraTo(
+                        LatLng(preset.lat, preset.lng),
+                        _hexagonZoom,
+                      );
+                    } else {
+                      _fitActiveFlights();
+                    }
+                  },
           ),
         ),
         if (activeFlights.isNotEmpty)
@@ -315,9 +406,7 @@ class _FlightMapCanvasState extends State<FlightMapCanvas> {
               myUserId: widget.myUserId,
               contactNames: widget.contactNames,
               windByFlightId: widget.windByFlightId,
-              onFocusFlight: (flight) {
-                _mapController.move(flight.positionAt(widget.nowUtc), 4.0);
-              },
+              onFocusFlight: _fitFlight,
             ),
           ),
       ],
@@ -362,7 +451,7 @@ class _LocationStatusBar extends StatelessWidget {
   const _LocationStatusBar({
     required this.myLocation,
     required this.isSyncing,
-    required this.onSelectCity,
+    this.onSelectCity,
     this.onSyncGps,
     this.errorMessage,
   });
@@ -370,7 +459,7 @@ class _LocationStatusBar extends StatelessWidget {
   final SnappedLocation? myLocation;
   final bool isSyncing;
   final VoidCallback? onSyncGps;
-  final ValueChanged<CoarseCityPreset> onSelectCity;
+  final ValueChanged<CoarseCityPreset>? onSelectCity;
   final String? errorMessage;
 
   @override
@@ -381,7 +470,7 @@ class _LocationStatusBar extends StatelessWidget {
     return Card(
       color: AppColors.of(context).mapHudOverlay,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -389,7 +478,7 @@ class _LocationStatusBar extends StatelessWidget {
             Row(
               children: [
                 Icon(
-                  hasCell ? Icons.place_outlined : Icons.location_off,
+                  hasCell ? Icons.place_outlined : Icons.location_off_outlined,
                   color: hasCell ? scheme.secondary : scheme.primary,
                   size: 18,
                 ),
@@ -397,37 +486,41 @@ class _LocationStatusBar extends StatelessWidget {
                 Expanded(
                   child: Text(
                     hasCell
-                        ? 'Neighborhood zone active (~200m privacy grid)'
-                        : 'Set your approximate location to send pigeons',
+                        ? 'Your area is active'
+                        : 'Share your area to send pigeons',
                     style: Theme.of(context).textTheme.bodySmall,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 if (isSyncing)
-                  const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                  const Padding(
+                    padding: EdgeInsets.all(6),
+                    child: SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
                   )
                 else ...[
                   if (onSyncGps != null)
                     TextButton.icon(
                       onPressed: onSyncGps,
                       icon: const Icon(Icons.my_location, size: 16),
-                      label: const Text('Update'),
+                      label: Text(hasCell ? 'Update' : 'Set area'),
                     ),
-                  PopupMenuButton<CoarseCityPreset>(
-                    tooltip: 'Choose a city',
-                    icon: const Icon(Icons.public, size: 18),
-                    onSelected: onSelectCity,
-                    itemBuilder: (_) => [
-                      for (final city in kFallbackCityPresets)
-                        PopupMenuItem(
-                          value: city,
-                          child: Text(city.name),
-                        ),
-                    ],
-                  ),
+                  if (onSelectCity != null)
+                    PopupMenuButton<CoarseCityPreset>(
+                      tooltip: 'Choose a city',
+                      icon: const Icon(Icons.public, size: 18),
+                      onSelected: onSelectCity,
+                      itemBuilder: (_) => [
+                        for (final city in kFallbackCityPresets)
+                          PopupMenuItem(
+                            value: city,
+                            child: Text(city.name),
+                          ),
+                      ],
+                    ),
                 ],
               ],
             ),
