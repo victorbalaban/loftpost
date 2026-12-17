@@ -117,7 +117,7 @@
     <main>
       <h1>Loftpost</h1>
       <p>Send private messages that fly across a live map at homing-pigeon speed and arrive when they land.</p>
-      <p>Created by <a href="https://victorbalaban.com/">Victor Balaban</a>. Enable JavaScript to launch the app.</p>
+      <p>Created by <a href="https://victorbalaban.com/">Victor Balaban</a></p>
     </main>
   </noscript>
   <script>
@@ -139,7 +139,7 @@
           .then(function (reg) {
             document.addEventListener('visibilitychange', function () {
               if (document.visibilityState === 'visible') {
-                reg.update().catch(function () {});
+                reg.update().catch(function () { });
               }
             });
           })

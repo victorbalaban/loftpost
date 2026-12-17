@@ -52,15 +52,11 @@ class _LoftShellScreenState extends ConsumerState<LoftShellScreen> {
 
   void _selectTab(BuildContext context, int idx) {
     final tabIndex = widget.navigationShell.currentIndex;
-    final router = GoRouter.of(context);
-    if (idx != tabIndex && tabIndex == 1 && router.canPop()) {
-      router.pop();
-    }
     Router.neglect(
       context,
       () => widget.navigationShell.goBranch(
         idx,
-        initialLocation: idx == tabIndex,
+        initialLocation: idx == 1 || idx == tabIndex,
       ),
     );
   }

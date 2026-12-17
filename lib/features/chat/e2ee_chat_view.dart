@@ -522,6 +522,7 @@ class _ConversationListPane extends StatelessWidget {
                         final item = conversations[index];
                         final isSelected = item.peer.id == selectedPeerId;
                         return _ConversationTile(
+                          key: ValueKey(item.peer.id),
                           summary: item,
                           isSelected: isSelected,
                           nowUtc: nowUtc,
@@ -537,6 +538,7 @@ class _ConversationListPane extends StatelessWidget {
 
 class _ConversationTile extends StatelessWidget {
   const _ConversationTile({
+    super.key,
     required this.summary,
     required this.isSelected,
     required this.nowUtc,
