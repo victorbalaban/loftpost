@@ -23,8 +23,15 @@ class AppConfig {
     defaultValue: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
   );
 
+  static const String turnstileSiteKey = String.fromEnvironment(
+    'TURNSTILE_SITE_KEY',
+    defaultValue: '',
+  );
+
   static bool get isSupabaseConfigured =>
       supabaseUrl.trim().isNotEmpty && supabaseAnonKey.trim().isNotEmpty;
 
   static bool get isPushConfigured => vapidPublicKey.trim().isNotEmpty;
+
+  static bool get isCaptchaConfigured => turnstileSiteKey.trim().isNotEmpty;
 }

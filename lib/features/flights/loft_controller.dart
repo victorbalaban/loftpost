@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -458,6 +459,26 @@ class LoftController extends Notifier<LoftState> {
     }
   }
 
+  static List<int> _messageAad({
+    required String senderId,
+    required String recipientId,
+  }) =>
+      utf8.encode('$senderId:$recipientId');
+
+  String _friendlySendError(Object error) {
+    final raw = error.toString();
+    if (raw.contains('PIGEON_NEEDS_REST')) {
+      return 'Your pigeon needs a rest! Give it a moment before sending another.';
+    }
+    if (raw.contains('NO_PIGEONS_AVAILABLE')) {
+      return "You've got no pigeons available to send right now. Wait a bit for one to return!";
+    }
+    if (raw.contains('PIGEON_TOO_HEAVY')) {
+      return 'That scroll is too heavy for a pigeon to carry! Try shortening your message.';
+    }
+    return 'Could not launch pigeon: $error';
+  }
+
   Future<({Map<String, String> texts, Set<String> failedIds})>
       _decryptMessages({
     required List<MessageRow> messages,
@@ -493,6 +514,10 @@ class LoftController extends Notifier<LoftState> {
           ),
           myKeyPair: identity.keyPair,
           peerPublicKeyBase64: peer.publicKey,
+          aad: _messageAad(
+            senderId: msg.senderId,
+            recipientId: msg.recipientId,
+          ),
         );
         texts[msg.id] = clear;
       } catch (_) {
@@ -622,7 +647,8 @@ class LoftController extends Notifier<LoftState> {
     final repo = ref.read(loftRepositoryProvider);
     final vault = ref.read(authControllerProvider);
     final identity = vault.identity;
-    if (repo == null || identity == null) return false;
+    final myUserId = ref.read(authControllerProvider).userId;
+    if (repo == null || identity == null || myUserId == null) return false;
 
     state = state.copyWith(
       isSending: true,
@@ -644,6 +670,10 @@ class LoftController extends Notifier<LoftState> {
         plaintext: trimmed,
         myKeyPair: identity.keyPair,
         peerPublicKeyBase64: recipient.publicKey,
+        aad: _messageAad(
+          senderId: myUserId,
+          recipientId: recipient.id,
+        ),
       );
 
       final flight = await repo.sendPigeon(
@@ -667,7 +697,7 @@ class LoftController extends Notifier<LoftState> {
     } catch (e) {
       state = state.copyWith(
         isSending: false,
-        errorMessage: 'Could not send pigeon: $e',
+        errorMessage: _friendlySendError(e),
       );
       return false;
     }

@@ -60,15 +60,41 @@ function exportedKeysFromEnv(): webpush.ExportedVapidKeys {
   };
 }
 
-function isAuthorized(req: Request, serviceRoleKey: string): boolean {
+async function timingSafeEqualStr(a: string, b: string): Promise<boolean> {
+  const enc = new TextEncoder();
+  const keyData = crypto.getRandomValues(new Uint8Array(32));
+  const key = await crypto.subtle.importKey(
+    "raw",
+    keyData,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const [sigA, sigB] = await Promise.all([
+    crypto.subtle.sign("HMAC", key, enc.encode(a)),
+    crypto.subtle.sign("HMAC", key, enc.encode(b)),
+  ]);
+  const bytesA = new Uint8Array(sigA);
+  const bytesB = new Uint8Array(sigB);
+  let diff = 0;
+  for (let i = 0; i < bytesA.length; i++) {
+    diff |= bytesA[i] ^ bytesB[i];
+  }
+  return diff === 0;
+}
+
+async function isAuthorized(
+  req: Request,
+  serviceRoleKey: string,
+): Promise<boolean> {
   const cronSecret = Deno.env.get("CRON_SHARED_SECRET");
   const reqCronSecret = req.headers.get("x-cron-secret");
-  if (cronSecret && reqCronSecret === cronSecret) {
+  if (cronSecret && reqCronSecret && await timingSafeEqualStr(reqCronSecret, cronSecret)) {
     return true;
   }
 
   const authHeader = req.headers.get("authorization") ?? "";
-  if (authHeader === `Bearer ${serviceRoleKey}`) {
+  if (await timingSafeEqualStr(authHeader, `Bearer ${serviceRoleKey}`)) {
     return true;
   }
   return false;
@@ -91,7 +117,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     );
   }
 
-  if (!isAuthorized(req, serviceRoleKey)) {
+  if (!(await isAuthorized(req, serviceRoleKey))) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), {
       status: 401,
       headers: { "Content-Type": "application/json" },
@@ -225,7 +251,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
     let deletedGone = 0;
     let failed = 0;
 
-    for (const row of rows) {
+    const deliverForRow = async (row: PushSubscriptionRow) => {
+      if (!row.endpoint.startsWith("https://")) return;
+
       const payloads: string[] = [];
       if (pigeonSet.has(row.user_id)) payloads.push(pigeonPayload);
       if (friendSet.has(row.user_id)) payloads.push(friendRequestPayload);
@@ -259,6 +287,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
           }
         }
       }
+    };
+
+    const batchSize = 10;
+    for (let i = 0; i < rows.length; i += batchSize) {
+      await Promise.allSettled(rows.slice(i, i + batchSize).map(deliverForRow));
     }
 
     return new Response(
@@ -273,7 +306,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   } catch (err) {
     console.error("send-push error:", err);
     return new Response(
-      JSON.stringify({ error: (err as Error).message }),
+      JSON.stringify({ error: "Internal server error" }),
       { status: 500, headers: { "Content-Type": "application/json" } },
     );
   }

@@ -77,7 +77,8 @@ class LoftRepository {
           'id, sender_id, recipient_id, origin_lat, origin_lng, '
           'dest_lat, dest_lng, distance_meters, sent_at, deliver_at',
         )
-        .order('sent_at', ascending: false);
+        .order('sent_at', ascending: false)
+        .limit(200);
     return rows.map(FlightRecord.fromJson).toList(growable: false);
   }
 
@@ -85,8 +86,9 @@ class LoftRepository {
     final rows = await _client
         .from('messages')
         .select('id, sender_id, recipient_id, ciphertext, nonce, sent_at, deliver_at')
-        .order('sent_at', ascending: true);
-    return rows.map(MessageRow.fromJson).toList(growable: false);
+        .order('sent_at', ascending: false)
+        .limit(500);
+    return rows.reversed.map(MessageRow.fromJson).toList(growable: false);
   }
 
   Future<Map<String, DateTime>> fetchReadCursors() async {

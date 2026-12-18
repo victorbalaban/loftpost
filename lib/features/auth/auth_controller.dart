@@ -106,6 +106,7 @@ class AuthController extends Notifier<AuthVaultState> {
     required String password,
     required String username,
     required String recoveryPassphrase,
+    String? captchaToken,
   }) async {
     final repo = ref.read(authRepositoryProvider);
     if (repo == null) return;
@@ -117,7 +118,11 @@ class AuthController extends Notifier<AuthVaultState> {
     );
 
     try {
-      final response = await repo.signUp(email: email, password: password);
+      final response = await repo.signUp(
+        email: email,
+        password: password,
+        captchaToken: captchaToken,
+      );
       final user = response.user;
       if (user == null) {
         state = state.copyWith(
@@ -167,6 +172,7 @@ class AuthController extends Notifier<AuthVaultState> {
   Future<void> signIn({
     required String email,
     required String password,
+    String? captchaToken,
   }) async {
     final repo = ref.read(authRepositoryProvider);
     if (repo == null) return;
@@ -178,7 +184,11 @@ class AuthController extends Notifier<AuthVaultState> {
     );
 
     try {
-      final response = await repo.signIn(email: email, password: password);
+      final response = await repo.signIn(
+        email: email,
+        password: password,
+        captchaToken: captchaToken,
+      );
       final user = response.user;
       if (user == null) {
         state = state.copyWith(

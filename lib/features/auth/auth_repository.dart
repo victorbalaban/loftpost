@@ -15,20 +15,24 @@ class AuthRepository {
   Future<AuthResponse> signUp({
     required String email,
     required String password,
+    String? captchaToken,
   }) {
     return _client.auth.signUp(
       email: email.trim(),
       password: password,
+      captchaToken: captchaToken,
     );
   }
 
   Future<AuthResponse> signIn({
     required String email,
     required String password,
+    String? captchaToken,
   }) {
     return _client.auth.signInWithPassword(
       email: email.trim(),
       password: password,
+      captchaToken: captchaToken,
     );
   }
 

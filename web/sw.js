@@ -93,8 +93,12 @@ self.addEventListener('push', (event) => {
       const payload = event.data.json();
       if (payload.title) title = payload.title;
       if (payload.body) body = payload.body;
-      if (payload.url) targetUrl = payload.url;
-      if (payload.route) targetRoute = payload.route;
+      if (typeof payload.url === 'string' && payload.url.startsWith('./#/')) {
+        targetUrl = payload.url;
+      }
+      if (typeof payload.route === 'string' && payload.route.startsWith('/')) {
+        targetRoute = payload.route;
+      }
       if (payload.tag) tag = payload.tag;
     } catch (_) {
       const text = event.data.text();
@@ -128,8 +132,10 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const data = event.notification.data || {};
-  const targetUrl = data.url || './#/messages';
-  const targetRoute = data.route || '/messages';
+  const rawUrl = typeof data.url === 'string' ? data.url : '';
+  const targetUrl = rawUrl.startsWith('./#/') ? rawUrl : './#/messages';
+  const rawRoute = typeof data.route === 'string' ? data.route : '';
+  const targetRoute = rawRoute.startsWith('/') ? rawRoute : '/messages';
 
   event.waitUntil(
     self.clients

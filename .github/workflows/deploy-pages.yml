@@ -39,7 +39,8 @@ jobs:
           flutter build web --release --base-href "/loftpost/" \
             --dart-define=SUPABASE_URL=${{ vars.SUPABASE_URL }} \
             --dart-define=SUPABASE_ANON_KEY=${{ vars.SUPABASE_ANON_KEY }} \
-            --dart-define=VAPID_PUBLIC_KEY=${{ vars.VAPID_PUBLIC_KEY }}
+            --dart-define=VAPID_PUBLIC_KEY=${{ vars.VAPID_PUBLIC_KEY }} \
+            --dart-define=TURNSTILE_SITE_KEY=${{ vars.TURNSTILE_SITE_KEY }}
 
       - name: Stamp Service Worker cache version
         run: |

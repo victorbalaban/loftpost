@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config.dart';
 import '../../core/external_link_stub.dart' if (dart.library.js_interop) '../../core/external_link_web.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/loftpost_title.dart';
@@ -9,6 +10,7 @@ import '../../push/ios_install_banner.dart';
 import '../demo/demo_controller.dart';
 import 'auth_controller.dart';
 import 'auth_models.dart';
+import 'turnstile_widget.dart';
 
 class AuthScreen extends ConsumerStatefulWidget {
   const AuthScreen({super.key});
@@ -28,6 +30,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   bool _isSignUp = false;
   bool _obscurePassword = true;
   bool _obscurePassphrase = true;
+  String? _captchaToken;
+  int _captchaResetNonce = 0;
+  String? _localError;
 
   @override
   void dispose() {
@@ -48,15 +53,37 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       return;
     }
 
+    if (AppConfig.isCaptchaConfigured &&
+        (_captchaToken == null || _captchaToken!.isEmpty)) {
+      setState(() {
+        _localError = 'Please complete the human verification check first.';
+      });
+      return;
+    }
+
+    setState(() => _localError = null);
+
     if (_isSignUp) {
       await ctrl.signUp(
         email: _emailCtrl.text,
         password: _passwordCtrl.text,
         username: _usernameCtrl.text,
         recoveryPassphrase: _passphraseCtrl.text,
+        captchaToken: _captchaToken,
       );
     } else {
-      await ctrl.signIn(email: _emailCtrl.text, password: _passwordCtrl.text);
+      await ctrl.signIn(
+        email: _emailCtrl.text,
+        password: _passwordCtrl.text,
+        captchaToken: _captchaToken,
+      );
+    }
+
+    if (mounted && AppConfig.isCaptchaConfigured) {
+      setState(() {
+        _captchaToken = null;
+        _captchaResetNonce++;
+      });
     }
   }
 
@@ -285,7 +312,29 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                         },
                                       ),
                                     ],
-                                    const SizedBox(height: 20),
+                                    const SizedBox(height: 16),
+                                    if (!isSetupOnly && AppConfig.isCaptchaConfigured) ...[
+                                      TurnstileWidget(
+                                        siteKey: AppConfig.turnstileSiteKey,
+                                        isDark: Theme.of(context).brightness == Brightness.dark,
+                                        resetNonce: _captchaResetNonce,
+                                        onTokenChanged: (token) {
+                                          setState(() {
+                                            _captchaToken = token;
+                                            if (token != null) _localError = null;
+                                          });
+                                        },
+                                      ),
+                                      const SizedBox(height: 12),
+                                    ],
+                                    if (_localError != null)
+                                      Padding(
+                                        padding: const EdgeInsets.only(bottom: 12),
+                                        child: Text(
+                                          _localError!,
+                                          style: TextStyle(color: scheme.error),
+                                        ),
+                                      ),
                                     if (vault.isBusy)
                                       Padding(
                                         padding: const EdgeInsets.only(bottom: 12),
