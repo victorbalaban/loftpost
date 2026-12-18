@@ -88,14 +88,17 @@ void main() {
       }
     });
 
-    test('themeModeProvider defaults to system and updates mode', () {
+    test('themeModeProvider defaults to light and updates mode', () {
       final container = ProviderContainer();
       addTearDown(container.dispose);
 
-      expect(container.read(themeModeProvider), ThemeMode.system);
+      expect(container.read(themeModeProvider), ThemeMode.light);
 
       container.read(themeModeProvider.notifier).setThemeMode(ThemeMode.dark);
       expect(container.read(themeModeProvider), ThemeMode.dark);
+
+      container.read(themeModeProvider.notifier).setThemeMode(ThemeMode.system);
+      expect(container.read(themeModeProvider), ThemeMode.system);
 
       container.read(themeModeProvider.notifier).setThemeMode(ThemeMode.light);
       expect(container.read(themeModeProvider), ThemeMode.light);

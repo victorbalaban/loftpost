@@ -128,7 +128,7 @@ Click **Try Demo Mode** on the sign-in screen to test real client-side X25519 + 
 cp .env.example .env
 npx web-push generate-vapid-keys
 ```
-Fill in `.env` with `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `VAPID_PUBLIC_KEY`. **Never commit `.env` or private VAPID keys.**
+Fill in `.env` with `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `VAPID_PUBLIC_KEY` (plus optional `TURNSTILE_SITE_KEY` if you enable Cloudflare Turnstile CAPTCHA). **Never commit `.env`, `TURNSTILE` secret keys, or private VAPID keys.**
 
 ### 4. Run Local Supabase (Docker)
 ```bash
@@ -144,6 +144,8 @@ This applies all SQL migrations in `supabase/migrations/`:
 6. `20261212000006_friends_and_username_uniqueness.sql` — Case-insensitive usernames, mutual friendships, and friends-only visibility.
 7. `20261212000007_profile_customization.sql` — Profile `display_name`, `bio`, and `avatar_id`.
 8. `20261214000008_grant_service_role_push_privileges.sql` — Explicit `service_role` grants on `push_subscriptions` and `messages` for `send-push`.
+9. `20261215000009_chat_read_cursors_and_friend_push.sql` — Per-peer `chat_read_cursors` and friend request Web Push notifications.
+10. `20261218000010_security_hardening_and_rate_limits.sql` — Message/key bounds, HTTPS push endpoint checks, subscription cap, and per-user rate limits on `send_pigeon` & friend lookups.
 
 Run the Flutter app against your `.env` configuration:
 ```bash
@@ -177,6 +179,10 @@ supabase functions serve send-push --env-file supabase/.env --no-verify-jwt
    SELECT vault.create_secret('https://<project-ref>.supabase.co', 'loftpost_project_url');
    SELECT vault.create_secret('<same-cron-shared-secret>', 'loftpost_cron_secret');
    ```
+5. *(Recommended for production)* Enable **Cloudflare Turnstile CAPTCHA** to protect Sign Up / Sign In from bots:
+   - In **Cloudflare Dashboard → Turnstile → Add Widget**, add your production hostnames and copy the **Site Key** and **Secret Key**.
+   - In **Supabase Dashboard → Authentication → Bot and Abuse Protection**, enable **Captcha protection**, choose **Cloudflare Turnstile**, and paste the **Secret Key**.
+   - Pass the **Site Key** via `TURNSTILE_SITE_KEY` in `.env` (local) or GitHub Repository Variables (CI). When `TURNSTILE_SITE_KEY` is unset, the widget is hidden so local development works without CAPTCHA.
 
 ### 6. Publish the PWA on GitHub Pages
 This repository includes [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) to test, build, and deploy the release PWA automatically on every push to `main`:
@@ -186,6 +192,7 @@ This repository includes [`.github/workflows/deploy-pages.yml`](.github/workflow
    - `SUPABASE_URL`
    - `SUPABASE_ANON_KEY`
    - `VAPID_PUBLIC_KEY`
+   - `TURNSTILE_SITE_KEY` *(optional, if Cloudflare Turnstile CAPTCHA is enabled in Supabase Auth)*
 3. Push to `main`. Your PWA will be live at `https://victorbalaban.github.io/loftpost/`.
 
 > [!TIP]
@@ -197,7 +204,7 @@ This repository includes [`.github/workflows/deploy-pages.yml`](.github/workflow
 
 | Asset / Data | Protected From Server? | Details |
 | :--- | :--- | :--- |
-| **Message body (`plaintext`)** | **Yes** | Encrypted client-side via X25519 ECDH + HKDF-SHA256 + AES-256-GCM. The server only stores `ciphertext` and `nonce`. |
+| **Message body (`plaintext`)** | **Yes** | Encrypted client-side via X25519 ECDH + HKDF-SHA256 + AES-256-GCM with `(sender_id, recipient_id)` AAD context binding. The server only stores `ciphertext` and `nonce`. |
 | **X25519 Private Key** | **Yes** | Held only in volatile client memory while unlocked. Backed up in `key_backups` wrapped by Argon2id (passphrase) and/or WebAuthn PRF + HKDF (biometric passkey). |
 | **Exact GPS Location** | **Yes** | Snapped client-side to Uber H3 Resolution 9 (~200 m radius) before upload; raw GPS coordinates are discarded locally. |
 | **Early Message Access** | **Yes (Escrow)** | Enforced server-side by PostgreSQL RLS (`auth.uid() = recipient_id AND deliver_at <= now()`). Inspecting network traffic or changing the client clock cannot reveal `ciphertext` early. |
