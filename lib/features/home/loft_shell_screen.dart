@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/loftpost_title.dart';
+import '../../push/android_install_banner.dart';
 import '../../push/ios_install_banner.dart';
 import '../../push/web_badge_client.dart';
 import '../auth/auth_controller.dart';
@@ -162,6 +163,7 @@ class _LoftShellScreenState extends ConsumerState<LoftShellScreen> {
           children: [
             const PwaUpdateBanner(),
             const IosInstallBanner(),
+            const AndroidInstallBanner(),
             const LoftPromptBanner(),
             Expanded(child: widget.navigationShell),
           ],

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../push/android_install_banner.dart';
 import '../../push/push_controller.dart';
 import '../auth/auth_controller.dart';
 import '../auth/auth_models.dart';
@@ -22,7 +23,10 @@ class _LoftPromptBannerState extends ConsumerState<LoftPromptBanner> {
   @override
   Widget build(BuildContext context) {
     final push = ref.watch(pushControllerProvider);
-    if (push.showIosInstallBanner) return const SizedBox.shrink();
+    final pwaInstall = ref.watch(pwaInstallControllerProvider);
+    if (push.showIosInstallBanner || pwaInstall.showBanner) {
+      return const SizedBox.shrink();
+    }
 
     final vault = ref.watch(authControllerProvider);
     final webAuthnSupported = ref.watch(webAuthnPrfClientProvider).isSupported;

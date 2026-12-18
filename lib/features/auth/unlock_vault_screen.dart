@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../push/android_install_banner.dart';
 import '../../push/ios_install_banner.dart';
 import 'auth_controller.dart';
 
@@ -43,6 +44,7 @@ class _UnlockVaultScreenState extends ConsumerState<UnlockVaultScreen> {
       body: Column(
         children: [
           const IosInstallBanner(),
+          const AndroidInstallBanner(),
           Expanded(
             child: Center(
               child: SingleChildScrollView(

@@ -123,6 +123,18 @@
     </main>
   </noscript>
   <script>
+    window.__loftpostInstallPrompt = null;
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      window.__loftpostInstallPrompt = e;
+      window.dispatchEvent(new CustomEvent('loftpost-install-prompt'));
+    });
+    window.addEventListener('appinstalled', function () {
+      window.__loftpostInstallPrompt = null;
+      window.dispatchEvent(new CustomEvent('loftpost-app-installed'));
+    });
+  </script>
+  <script>
     window.__loftpostUpdateAvailable = false;
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {

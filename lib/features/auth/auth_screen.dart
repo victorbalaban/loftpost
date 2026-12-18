@@ -6,6 +6,7 @@ import '../../core/config.dart';
 import '../../core/external_link_stub.dart' if (dart.library.js_interop) '../../core/external_link_web.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/loftpost_title.dart';
+import '../../push/android_install_banner.dart';
 import '../../push/ios_install_banner.dart';
 import '../demo/demo_controller.dart';
 import 'auth_controller.dart';
@@ -98,6 +99,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         child: Column(
           children: [
             const IosInstallBanner(),
+            const AndroidInstallBanner(),
             Expanded(
               child: Center(
                 child: SingleChildScrollView(
