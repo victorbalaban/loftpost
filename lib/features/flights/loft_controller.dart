@@ -465,6 +465,11 @@ class LoftController extends Notifier<LoftState> {
   }) =>
       utf8.encode('$senderId:$recipientId');
 
+  void clearError() {
+    if (state.errorMessage == null) return;
+    state = state.copyWith(clearError: true);
+  }
+
   String _friendlySendError(Object error) {
     final raw = error.toString();
     if (raw.contains('PIGEON_NEEDS_REST')) {

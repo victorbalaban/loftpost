@@ -262,6 +262,9 @@ class _E2eeChatViewState extends ConsumerState<E2eeChatView> {
                         scrollController: _scrollCtrl,
                         onBack: () {},
                         onSend: () => _send(selectedPeer),
+                        onDismissError: () => ref
+                            .read(loftControllerProvider.notifier)
+                            .clearError(),
                       ),
               ),
             ],
@@ -297,6 +300,8 @@ class _E2eeChatViewState extends ConsumerState<E2eeChatView> {
                 }
               },
               onSend: () => _send(selectedPeer),
+              onDismissError: () =>
+                  ref.read(loftControllerProvider.notifier).clearError(),
             ),
           );
         }
@@ -742,6 +747,7 @@ class _ChatThreadPane extends StatelessWidget {
     required this.scrollController,
     required this.onBack,
     required this.onSend,
+    this.onDismissError,
   });
 
   final LoftState loft;
@@ -753,6 +759,7 @@ class _ChatThreadPane extends StatelessWidget {
   final ScrollController scrollController;
   final VoidCallback onBack;
   final VoidCallback onSend;
+  final VoidCallback? onDismissError;
 
   @override
   Widget build(BuildContext context) {
@@ -885,6 +892,43 @@ class _ChatThreadPane extends StatelessWidget {
                   },
                 ),
         ),
+        if (loft.errorMessage != null)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+            decoration: BoxDecoration(
+              color: scheme.errorContainer.withValues(alpha: 0.45),
+              border: Border(
+                top: BorderSide(
+                  color: AppColors.of(context).borderSketch,
+                  width: AppTheme.borderWidth,
+                ),
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.error_outline_rounded,
+                  size: 18,
+                  color: scheme.error,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    loft.errorMessage!,
+                    style: AppTypography.errorSmall(scheme),
+                  ),
+                ),
+                if (onDismissError != null)
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                    tooltip: 'Dismiss',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: onDismissError,
+                  ),
+              ],
+            ),
+          ),
         SafeArea(
           top: false,
           child: Container(
