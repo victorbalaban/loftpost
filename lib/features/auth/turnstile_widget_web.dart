@@ -67,7 +67,11 @@ class _WebTurnstileWidgetState extends State<_WebTurnstileWidget> {
   void didUpdateWidget(covariant _WebTurnstileWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.resetNonce != widget.resetNonce) {
-      _resetWidget();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_disposed) {
+          _resetWidget();
+        }
+      });
     }
   }
 

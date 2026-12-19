@@ -100,6 +100,7 @@ class AppRouter {
                           context,
                           () => StatefulNavigationShell.of(context).goBranch(0),
                         ),
+                        onNavigateToChat: (peerId) => context.go('$messages/$peerId'),
                       ),
                 ),
               ],

@@ -321,6 +321,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                         isDark: Theme.of(context).brightness == Brightness.dark,
                                         resetNonce: _captchaResetNonce,
                                         onTokenChanged: (token) {
+                                          if (!mounted) return;
                                           setState(() {
                                             _captchaToken = token;
                                             if (token != null) _localError = null;

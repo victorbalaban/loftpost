@@ -212,6 +212,76 @@ void main() {
       expect(find.text('Bob Flyer'), findsOneWidget);
     });
 
+    testWidgets(
+        'ProfileView friend Send Pigeon opens chat with that friend instead of map',
+        (tester) async {
+      final authState = AuthVaultState(
+        stage: VaultStage.unlocked,
+        userId: 'u1',
+        profile: const UserProfile(
+          id: 'u1',
+          username: 'alice',
+          publicKey: 'pk1',
+        ),
+      );
+      final loftState = LoftState(
+        nowUtc: now,
+        contacts: const [
+          PeerProfile(
+            id: 'u2',
+            username: 'bob',
+            publicKey: 'pk2',
+            displayName: 'Bob Flyer',
+          ),
+        ],
+        friendships: [
+          FriendshipRecord(
+            id: 'fr1',
+            requesterId: 'u1',
+            addresseeId: 'u2',
+            status: 'accepted',
+            createdAt: now,
+            peerId: 'u2',
+            peerUsername: 'bob',
+          ),
+        ],
+      );
+
+      var navigatedToMap = false;
+      String? navigatedToChatPeerId;
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authControllerProvider
+                .overrideWith(() => _FakeAuthController(authState)),
+            loftControllerProvider
+                .overrideWith(() => _FakeLoftController(loftState)),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            home: Scaffold(
+              body: ProfileView(
+                onNavigateToMap: () => navigatedToMap = true,
+                onNavigateToChat: (peerId) => navigatedToChatPeerId = peerId,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.ensureVisible(find.text('Bob Flyer'));
+      await tester.tap(find.text('Bob Flyer'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Send Pigeon to @bob'), findsOneWidget);
+      await tester.tap(find.text('Send Pigeon to @bob'));
+      await tester.pumpAndSettle();
+
+      expect(navigatedToMap, isFalse);
+      expect(navigatedToChatPeerId, 'u2');
+    });
+
     testWidgets('FriendProfileSheet displays friend details and Send Pigeon',
         (tester) async {
       var sendTapped = false;

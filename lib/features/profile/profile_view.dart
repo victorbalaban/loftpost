@@ -1,3 +1,4 @@
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -11,9 +12,14 @@ import 'profile_avatars.dart';
 
 /// Redesigned social + gamified Profile tab.
 class ProfileView extends ConsumerWidget {
-  const ProfileView({super.key, this.onNavigateToMap});
+  const ProfileView({
+    super.key,
+    this.onNavigateToMap,
+    this.onNavigateToChat,
+  });
 
   final VoidCallback? onNavigateToMap;
+  final void Function(String peerId)? onNavigateToChat;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -275,7 +281,15 @@ class ProfileView extends ConsumerWidget {
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(18),
-                  child: FriendsSection(onSendPigeon: onNavigateToMap),
+                  child: FriendsSection(
+                    onSendPigeon: (peerId) {
+                      if (onNavigateToChat != null) {
+                        onNavigateToChat!(peerId);
+                      } else {
+                        GoRouter.maybeOf(context)?.go('/messages/$peerId');
+                      }
+                    },
+                  ),
                 ),
               ),
             ],

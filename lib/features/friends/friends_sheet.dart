@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -45,7 +46,7 @@ class FriendsSheet extends StatelessWidget {
 class FriendsSection extends ConsumerStatefulWidget {
   const FriendsSection({super.key, this.onSendPigeon});
 
-  final VoidCallback? onSendPigeon;
+  final void Function(String peerId)? onSendPigeon;
 
   @override
   ConsumerState<FriendsSection> createState() => _FriendsSectionState();
@@ -245,7 +246,15 @@ class _FriendsSectionState extends ConsumerState<FriendsSection> {
                     context,
                     friendship: friend,
                     peer: peer,
-                    onSendPigeon: widget.onSendPigeon,
+                    onSendPigeon: () {
+                      if (widget.onSendPigeon != null) {
+                        widget.onSendPigeon!(friend.peerId);
+                      } else {
+                        final router = GoRouter.maybeOf(context);
+                        Navigator.of(context).maybePop();
+                        router?.go('/messages/${friend.peerId}');
+                      }
+                    },
                   ),
                   leading: PigeonAvatarBadge(
                     avatarId: peer?.avatarId,
